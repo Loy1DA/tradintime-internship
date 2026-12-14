@@ -214,6 +214,21 @@ function createServer(app) {
         }
         return send(res, 200, payload);
       }
+      if (p === '/api/markets/search' && req.method === 'GET') {
+        // Search reaches past the served list into the lanes' full
+        // indexes (Jupiter's token index, DexScreener's pairs): any
+        // Solana token with a live price is findable by name, ticker,
+        // or mint address, and the rows it returns are tradable rows.
+        // Badges ride search results on the same best-effort terms.
+        const q = String(url.searchParams.get('q') || '').slice(0, 100);
+        const payload = typeof app.market.searchMarkets === 'function'
+          ? await app.market.searchMarkets(q)
+          : { markets: [], stubbed: false };
+        if (!payload.stubbed && app.safety) {
+          try { await app.safety.annotate(payload.markets); } catch { /* badges are decoration */ }
+        }
+        return send(res, 200, payload);
+      }
 
       // ---- everything below is proof-gated: the address comes from the proof ----
       if (p === '/api/account' && req.method === 'GET') {

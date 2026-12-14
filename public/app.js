@@ -14,7 +14,14 @@
  */
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmtUsd = (n) => (n == null || isNaN(n)) ? '—' : '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtUsd = (n) => {
+  if (n == null || isNaN(n)) return '—';
+  const v = Number(n);
+  // Long-tail tokens price in fractions of a cent; two decimals
+  // would render them all as $0.00 and hide the quote entirely.
+  if (v !== 0 && Math.abs(v) < 0.01) return '$' + v.toFixed(10).replace(/0+$/, '').replace(/\.$/, '');
+  return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
 const fmtPct = (n) => (n == null || isNaN(n)) ? '—' : (n >= 0 ? '+' : '') + Number(n).toFixed(2) + '%';
 
 let address = null;
@@ -181,14 +188,22 @@ function riskBadgeText(risk) {
   return `RugCheck: ${risk.band} (score ${risk.score})${risk.stale ? ' — stale' : ''}`;
 }
 
+// The served list is the liquid core of an all-coins universe
+// (thousands of rows); the table renders a page of it, never the
+// whole thing — search is how the rest is reached, and the server
+// search below reaches past the loaded list into the full index.
+const RENDER_LIMIT = 250;
+
 function renderMarkets() {
   if (!address) { $('markets').textContent = 'Sign in to load the desk.'; $('market-count').textContent = ''; return; }
   const q = marketQuery.trim().toLowerCase();
   const shown = q
-    ? markets.filter((c) => String(c.name).toLowerCase().includes(q) || String(c.symbol).toLowerCase().includes(q))
+    ? markets.filter((c) => String(c.name).toLowerCase().includes(q) || String(c.symbol).toLowerCase().includes(q) || String(c.id).toLowerCase() === q)
     : markets;
-  $('market-count').textContent = `${shown.length} of ${markets.length} tokens`;
-  $('markets').innerHTML = shown.length ? `<table><tr><th>Token</th><th>Price</th><th>24h</th><th>Source</th><th>Risk</th><th></th></tr>${shown.map((c) => `
+  const page = shown.slice(0, RENDER_LIMIT);
+  $('market-count').textContent = `${shown.length} of ${markets.length} tokens loaded` +
+    (page.length < shown.length ? ` — showing the first ${page.length}; search finds any token` : '');
+  $('markets').innerHTML = page.length ? `<table><tr><th>Token</th><th>Price</th><th>24h</th><th>Source</th><th>Risk</th><th></th></tr>${page.map((c) => `
     <tr><td>${esc(c.name)} (${esc(String(c.symbol).toUpperCase())})</td><td>${fmtUsd(c.current_price)}</td>
     <td class="${(c.price_change_percentage_24h || 0) >= 0 ? 'pos' : 'neg'}">${fmtPct(c.price_change_percentage_24h)}</td>
     <td class="muted">${esc(c.source || '—')}</td>
@@ -213,12 +228,18 @@ function openTradeBox(coinId) {
   // The risk badge shows BEFORE confirm — the last honest moment to
   // see it. It never disables the trade; knowing is the point.
   const risk = tradeCoin.risk;
-  $('tm-risk').innerHTML = risk
+  $('tm-risk').innerHTML = (risk
     ? `<p class="${RISK_CLASS[risk.band] || 'muted'}">${esc(riskBadgeText(risk))}${risk.fetchedAt ? ` <span class="muted">· checked ${esc(new Date(risk.fetchedAt).toLocaleString())}</span>` : ''}</p>` +
       (risk.flags && risk.flags.length
         ? risk.flags.map((f) => `<p class="flag">${esc(f.name)}${f.level ? ` (${esc(f.level)})` : ''}</p>`).join('')
         : '<p class="muted">No risk flags in the report.</p>')
-    : '<p class="muted">No RugCheck badge for this token — no verified Solana mint or no report. The trade is yours to judge.</p>';
+    : '<p class="muted">No RugCheck badge for this token — no verified Solana mint or no report. The trade is yours to judge.</p>') +
+    // Thin liquidity is a warning in the same spirit: the desk
+    // names it before confirm and blocks nothing. Prices on tokens
+    // this thin can move between the quote you see and the close.
+    (tradeCoin.thinLiquidity
+      ? `<p class="flag">Thin liquidity — about ${fmtUsd(tradeCoin.liquidity)} pooled for this token. Quotes on tokens this thin can jump or slip between open and close. The trade is still yours.</p>`
+      : '');
   $('tm-findings').innerHTML = '';
   $('trade-modal').classList.remove('hidden');
 }
@@ -264,7 +285,35 @@ function renderGrade(g) {
     ${g.reasons.map((r) => `<p class="muted">${esc(r)}</p>`).join('')}`;
 }
 
-$('market-search').addEventListener('input', (e) => { marketQuery = e.target.value; if (address) renderMarkets(); });
+// Search works in two reaches: the loaded list filters instantly,
+// and a debounced server search reaches past it into the full
+// index (any token by name, ticker, or mint address). Server hits
+// merge into the loaded list, so a found token's Buy button and
+// ticket behave exactly like a listed token's. A stale response
+// (the typist has moved on) is dropped by sequence number.
+let searchSeq = 0;
+let searchTimer = null;
+async function serverSearch(q) {
+  const seq = ++searchSeq;
+  try {
+    const payload = await api(`/api/markets/search?q=${encodeURIComponent(q)}`);
+    if (seq !== searchSeq) return; // a newer keystroke owns the box now
+    const known = new Set(markets.map((m) => m.id));
+    let added = false;
+    for (const row of payload.markets || []) {
+      if (!known.has(row.id)) { markets.push(row); added = true; }
+    }
+    if (added && address) renderMarkets();
+  } catch { /* the local filter's answer stands; search is best-effort */ }
+}
+
+$('market-search').addEventListener('input', (e) => {
+  marketQuery = e.target.value;
+  if (address) renderMarkets();
+  const q = marketQuery.trim();
+  if (searchTimer) clearTimeout(searchTimer);
+  if (q.length >= 2) searchTimer = setTimeout(() => serverSearch(q), 350);
+});
 $('connect-btn').addEventListener('click', () => connect().catch((e) => alert(e.message)));
 $('privy-btn').addEventListener('click', () => $('privy-box').classList.toggle('hidden'));
 $('privy-send').addEventListener('click', () => privySendCode().catch((e) => alert(e.message)));

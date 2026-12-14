@@ -75,9 +75,14 @@ email sign-in fails closed and Phantom sign-in works untouched.
   attached only through a verified mint (the Jupiter token index plus an
   identity gate) — never by ticker symbol alone. The badge is
   information only; it never blocks a trade.
-- **Prices:** Jupiter's Solana token list (behind a liquidity floor) and
-  price APIs, Pyth Hermes oracle prices for the majors, and DexScreener
-  DEX pair prices are the chain's Solana-native lanes.
+- **Prices:** Jupiter's Solana token index (the verified list plus the
+  category lists — thousands of tokens, no liquidity floor) and price
+  APIs, Pyth Hermes oracle prices for the majors, and DexScreener
+  DEX pair prices are the chain's Solana-native lanes. The tradable
+  universe is every Solana token with a live price: the served list
+  is its liquid core, and desk search (`/api/markets/search`) reaches
+  the full Jupiter index and DexScreener's pairs by name, ticker, or
+  mint address.
 
 ### Built from 1 Dec 2026 onwards
 
@@ -155,9 +160,13 @@ Pyth → DexScreener → CoinGecko, first healthy answer wins, and every
 row the desk serves is labeled with the lane that priced it
 (`source`). CoinGecko serves the top 250 by market cap behind a
 10-minute list cache (sized to the Demo key's 10,000 calls/month);
-Jupiter adds its Solana tradable list, filtered by a liquidity floor
-(`JUPITER_MIN_LIQUIDITY_USD`, a config constant in
-`lib/market/jupiter.js`). A lane may only price a coin it can prove
+Jupiter adds its whole Solana token index — the verified tag list
+merged with the category lists, thousands of tokens. There is no
+liquidity floor on the tradable universe (Eric's ruling, 2026-12-14:
+all coins are tradable); `JUPITER_MIN_LIQUIDITY_USD` survives as the
+thin-liquidity advisory threshold — rows under it are flagged and
+the trade ticket warns, but nothing is excluded and nothing is
+blocked. A lane may only price a coin it can prove
 is the same asset — symbol matches are gated by name and market-cap
 band, so a same-ticker namesake never prices the real coin.
 `/api/health` reports each lane's status under `sources`.
@@ -211,8 +220,12 @@ Solana wallet out of the linked accounts; missing secret fails closed;
 and the full HTTP path — Privy sign-in → intern account → paper trade),
 and `market-chain` (the provider chain against mocked lanes: walk
 order, failover on error and on timeout, provenance labels, the
-liquidity floor, identity gating against same-ticker namesakes, cache
-and stale behavior, per-lane health), and `wallet-data` (the wallet
+thin-liquidity advisory flag, identity gating against same-ticker
+namesakes, cache
+and stale behavior, per-lane health), `universe` (the all-coins
+universe: lane search surfaces, chain search past the served list,
+mint-direct pricing and lookup, the HTTP search route, and a
+long-tail paper trade reconciling to the cent), and `wallet-data` (the wallet
 lane against mocked RPC endpoints: failover order across the RPC
 lanes, DAS holdings parsing and the token-account degradation, the
 30-day / 300-signature lookback cap at both boundaries, per-lane
@@ -260,10 +273,11 @@ lib/
                            (top-250, hard cache), and a scriptable
                            fixture provider for tests/dev
   market/                  one file per lane: jupiter.js (Tokens v2
-                           universe + liquidity floor, Price v3),
+                           universe + full-index search, Price v3),
                            pyth.js (Hermes oracle prices for the
-                           majors), dexscreener.js (DEX pair prices),
-                           lane.js (timeout fetch + per-lane health)
+                           majors), dexscreener.js (DEX pair prices
+                           + pair search), lane.js (timeout fetch +
+                           per-lane health)
   safety/rugcheck.js       the RugCheck badge lane: by-mint risk
                            reports behind a six-hour cache, attached
                            only through a verified mint (the Jupiter

@@ -19,6 +19,7 @@ const T0 = 1_800_000_000_000;
 const MINT_SOL = 'So11111111111111111111111111111111111111112';
 const MINT_BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
 const MINT_TINY = 'TinyMint111111111111111111111111111111111111';
+const MINT_POP = 'PopMint1111111111111111111111111111111111111';
 
 // ---- mock plumbing ----------------------------------------------------------
 const okJson = (body) => ({ ok: true, status: 200, json: async () => body });
@@ -55,6 +56,10 @@ const JUP_TOKENS_TRADED = [
   { id: MINT_BONK, symbol: 'BONK', name: 'Bonk', usdPrice: 0.00005, liquidity: 900_000, mcap: 3_000_000_000, stats24h: { priceChange: -12 } },
   { id: MINT_TINY, symbol: 'TINY', name: 'Tiny', usdPrice: 0.01, liquidity: JUPITER_MIN_LIQUIDITY_USD - 1, mcap: 10_000, stats24h: { priceChange: 1 } },
 ];
+const JUP_TOKENS_VERIFIED = [
+  { id: MINT_SOL, symbol: 'SOL', name: 'Solana', usdPrice: 200, liquidity: 5_000_000, mcap: 100_000_000_000, stats24h: { priceChange: 3.5 } },
+  { id: MINT_POP, symbol: 'POP', name: 'Poppy', usdPrice: 3.25, liquidity: 2_000_000, mcap: 40_000_000, stats24h: { priceChange: 5 } },
+];
 
 const PYTH_PARSED = {
   parsed: [
@@ -67,8 +72,10 @@ const PYTH_PARSED = {
 /** The happy-path world: every lane answers, each with a distinct price. */
 function happyFetch() {
   return mockFetch([
+    ['jup.ag/tokens/v2/tag', okJson(JUP_TOKENS_VERIFIED)],
     ['jup.ag/tokens/v2/toporganicscore', okJson(JUP_TOKENS_ORGANIC)],
     ['jup.ag/tokens/v2/toptraded', okJson(JUP_TOKENS_TRADED)],
+    ['jup.ag/tokens/v2/toptrending', okJson([])],
     ['jup.ag/price/v3', (u) => {
       const ids = new URL(u).searchParams.get('ids').split(',');
       const body = {};
@@ -113,7 +120,14 @@ async function run() {
     h.check('jupiter long-tail token joins the universe', byId.has(MINT_BONK));
     h.eq('bonk carries its jupiter price', byId.get(MINT_BONK).current_price, 0.00005);
     h.eq('bonk source label is jupiter', byId.get(MINT_BONK).source, 'jupiter');
-    h.check('under-floor token stays out of the universe', !byId.has(MINT_TINY));
+    h.check('verified-tag token joins the universe', byId.has(MINT_POP));
+    h.eq('poppy carries its jupiter price', byId.get(MINT_POP).current_price, 3.25);
+    // The all-coins ruling (2026-12-14): the old liquidity floor no
+    // longer excludes — an under-threshold token JOINS, flagged thin
+    // so the ticket can warn. Advisory, never a wall.
+    h.check('under-floor token now joins the universe (all coins are tradable)', byId.has(MINT_TINY));
+    h.eq('under-floor token is flagged thin', byId.get(MINT_TINY).thinLiquidity, true);
+    h.eq('a liquid token is not flagged thin', byId.get(MINT_BONK).thinLiquidity, false);
     h.eq('no duplicate solana row from the jupiter list', payload.markets.filter((m) => m.symbol === 'sol').length, 1);
     h.eq('benchmark is bitcoin 24h change', payload.benchmarkBtcChange24h, 2);
     const trending = await chain.getTrending();
@@ -153,7 +167,12 @@ async function run() {
     const btc = payload.markets.find((m) => m.id === 'bitcoin');
     h.eq('namesake token does not price bitcoin — pyth does', btc.current_price, 95_000);
     h.eq('bitcoin label stays pyth', btc.source, 'pyth');
-    h.check('the namesake price appears nowhere in the universe', payload.markets.every((m) => m.current_price !== 0.002));
+    // All-coins: the namesake still TRADES — as itself, under its own
+    // mint and its own name. What it can never do is price Bitcoin.
+    const fake = payload.markets.find((m) => m.id === MINT_FAKE_BTC);
+    h.check('the namesake joins only as its own mint row', Boolean(fake));
+    h.eq('the namesake row carries its own price', fake && fake.current_price, 0.002);
+    h.eq('the namesake row carries its own name', fake && fake.name, 'Bitcoin Token');
   }
 
   // ---- getCoin through the chain --------------------------------------------
@@ -289,9 +308,11 @@ async function run() {
     const rows = await lane.list();
     h.check('keyless jupiter runs on the lite host', keyless.calls.every((c) => !c.url.includes('jup.ag') || c.url.includes('lite-api.jup.ag')));
     h.check('keyless jupiter sends no api key header', keyless.calls.every((c) => !(c.opts.headers && c.opts.headers['x-api-key'])));
-    h.eq('jupiter list is floored (bonk in, tiny out)', JSON.stringify(rows.map((r) => r.symbol).sort()), JSON.stringify(['bonk', 'sol']));
+    h.eq('jupiter list is unfloored — every indexed token is in', JSON.stringify(rows.map((r) => r.symbol).sort()), JSON.stringify(['bonk', 'pop', 'sol', 'tiny']));
+    h.eq('the thin flag rides the under-threshold row', rows.find((r) => r.symbol === 'tiny').thinLiquidity, true);
+    h.eq('the thin flag stays off a liquid row', rows.find((r) => r.symbol === 'bonk').thinLiquidity, false);
     const tinyPrice = await lane.priceMany([{ id: 'madeup-token', symbol: 'mdp', mint: MINT_TINY }]);
-    h.eq('under-floor token still prices by mint (floor gates listing, not pricing)', tinyPrice.get('madeup-token').price, 0.01);
+    h.eq('under-floor token still prices by mint (the threshold gates nothing)', tinyPrice.get('madeup-token').price, 0.01);
 
     const keyed = happyFetch();
     const keyedLane = createJupiterLane({ fetchImpl: keyed, now, apiKey: 'test-key' });
