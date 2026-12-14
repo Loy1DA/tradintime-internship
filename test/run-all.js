@@ -12,6 +12,7 @@ const suites = [
   require('./safety.test'),
   require('./trade-modal.test'),
   require('./stations.test'),
+  require('./backups.test'),
   require('./static.test'),
 ];
 

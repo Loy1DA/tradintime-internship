@@ -30,4 +30,12 @@ services:
         sync: false
       - key: RUGCHECK_API_KEY
         sync: false
+      # Bearer secret for the off-service state-backup pull
+      # (GET /api/admin/state-export). Eric invents a long random
+      # value and sets it here; the same value goes in
+      # ~/workspace/internship-backups/.backup-token on his machine.
+      # Until it is set, the export route does not exist and the
+      # pull stays inert. Never commit the value.
+      - key: BACKUP_TOKEN
+        sync: false
 

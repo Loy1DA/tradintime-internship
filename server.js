@@ -26,6 +26,13 @@
  *                               ./.env); never in code, never in chat.
  *                               Without it, Privy sign-in fails closed.
  *       INTERNSHIP_DATA_FILE  → state file path (default ./data/state.json)
+ *       BACKUP_TOKEN          → bearer secret for the off-service
+ *                               backup pull (GET /api/admin/state-export).
+ *                               Eric sets it in Render; never in code,
+ *                               never in chat. UNSET = the route does
+ *                               not exist (404 like any unknown route).
+ *       BACKUP_SNAPSHOTS=off  → disables the in-app rotating state
+ *                               snapshots (see lib/backups.js)
  *       HELIUS_API_KEY        → the wallet lane's primary RPC + DAS
  *       QUICKNODE_RPC_URL     → second RPC lane (the URL carries the key)
  *       ALCHEMY_API_KEY       → alternate second RPC lane
@@ -40,6 +47,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { URL } = require('url');
 
 (function loadEnv() {
@@ -57,6 +65,7 @@ const { createWalletProviders } = require('./lib/wallet/providers');
 const { createWalletData } = require('./lib/wallet/helius');
 const { createRugCheckLane } = require('./lib/safety/rugcheck');
 const { createStore } = require('./lib/store');
+const { createBackupScheduler } = require('./lib/backups');
 const { createMarketData } = require('./lib/marketdata');
 const { createDesk } = require('./lib/desk');
 const { createInternship } = require('./lib/internship');
@@ -117,7 +126,12 @@ function buildApp({
   const internship = createInternship({ store, desk, now });
   const wallet = createWalletData({ ...resolveWalletDataConfig(walletData), now });
   const safetyLane = safety || createRugCheckLane({ now });
-  return { proofs, providers, store, market, desk, internship, wallet, safety: safetyLane };
+  // State backups (lib/backups.js): the store already took its boot
+  // snapshot inside createStore; this scheduler adds the hourly and
+  // daily rotations. It is only STARTED by the main entrypoint —
+  // tests build apps freely without arming timers.
+  const backups = dataFile ? createBackupScheduler({ file: dataFile, now }) : null;
+  return { proofs, providers, store, market, desk, internship, wallet, safety: safetyLane, dataFile, backups };
 }
 
 function readCookie(req, name) {
@@ -181,6 +195,36 @@ function createServer(app) {
             ...(app.safety && typeof app.safety.health === 'function' ? app.safety.health() : {}),
           },
         });
+      }
+      if (p === '/api/admin/state-export' && req.method === 'GET') {
+        // Off-service backup pull (lib/backups.js, failure mode 2:
+        // disk loss). The state file IS the league, so this route is
+        // gated on a bearer secret that lives only in the
+        // environment: with BACKUP_TOKEN unset the route does not
+        // exist (404, same as any unknown route — its presence is
+        // not advertised). The token is compared in constant time
+        // and is never logged. The disk file is the persisted truth
+        // (the store writes through after every mutation), so the
+        // export reads it fresh rather than trusting memory.
+        const token = process.env.BACKUP_TOKEN || '';
+        if (!token) return send(res, 404, { error: { code: 'NOT_FOUND', reason: 'no such route' } });
+        const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '')
+          || String(req.headers['x-backup-token'] || '');
+        const a = Buffer.from(given);
+        const b = Buffer.from(token);
+        if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+          return send(res, 401, { error: { code: 'NOT_PROVEN', reason: 'bad backup token' } });
+        }
+        let state = { accounts: {} };
+        if (app.dataFile && fs.existsSync(app.dataFile)) {
+          state = JSON.parse(fs.readFileSync(app.dataFile, 'utf8'));
+        }
+        res.writeHead(200, {
+          'content-type': 'application/json',
+          'cache-control': 'no-store',
+          'content-disposition': 'attachment; filename="state-export.json"',
+        });
+        return res.end(JSON.stringify(state));
       }
       if (p === '/api/auth/challenge' && req.method === 'POST') {
         const body = await readJson(req);
@@ -298,7 +342,11 @@ if (require.main === module) {
     console.log(`INtuRnShIP desk listening on port ${PORT}`);
     console.log(`Market data: ${app.market.kind}; wallet providers: ${app.providers.list().join(', ')}`);
   });
-  process.on('SIGTERM', () => server.close(() => process.exit(0)));
+  if (app.backups) app.backups.start();
+  process.on('SIGTERM', () => {
+    if (app.backups) app.backups.stop();
+    server.close(() => process.exit(0));
+  });
 }
 
 module.exports = { buildApp, createServer, COOKIE, DEFAULT_PRIVY_APP_ID };
