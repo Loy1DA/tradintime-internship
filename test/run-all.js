@@ -11,6 +11,7 @@ const suites = [
   require('./safety.test'),
   require('./trade-modal.test'),
   require('./stations.test'),
+  require('./static.test'),
 ];
 
 (async () => {
