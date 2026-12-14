@@ -3,6 +3,8 @@
 # Eric: Render dashboard → New → Blueprint → connect this repo → Apply.
 # Render will prompt for PRIVY_APP_SECRET at create time (sync: false) —
 # that value comes from the Privy dashboard and is never stored in git.
+# Syncing this blueprint also creates mememart, a separate static site
+# for the MeMeMaRt storefront. It does not share the desk's disk or env.
 services:
   - type: web
     name: tradintime-internship
@@ -30,3 +32,33 @@ services:
         sync: false
       - key: RUGCHECK_API_KEY
         sync: false
+
+  # MeMeMaRt storefront — the captured static page, published as its own
+  # site. rootDir keeps desk commits from rebuilding it. There is no build
+  # step: the files in mememart-site/ are already the site. Render serves
+  # index.html for `/` (a directory index); the rewrite below states that
+  # explicitly. HTML is revalidated every load; the plates and portraits
+  # cache for a week (the filenames are stable, so they are not immutable).
+  - type: web
+    name: mememart
+    runtime: static
+    rootDir: mememart-site
+    buildCommand: "true"
+    staticPublishPath: .
+    routes:
+      - type: rewrite
+        source: /
+        destination: /index.html
+    headers:
+      - path: /
+        name: Cache-Control
+        value: public, max-age=0, must-revalidate
+      - path: /index.html
+        name: Cache-Control
+        value: public, max-age=0, must-revalidate
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=604800
+      - path: /assets/cast/*
+        name: Cache-Control
+        value: public, max-age=604800
