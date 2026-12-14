@@ -70,6 +70,7 @@ const { createWalletProviders } = require('./lib/wallet/providers');
 const { createWalletData } = require('./lib/wallet/helius');
 const { createRugCheckLane } = require('./lib/safety/rugcheck');
 const { createGoPlusLane } = require('./lib/safety/goplus');
+const { createJupiterLane } = require('./lib/market/jupiter');
 const { createStore } = require('./lib/store');
 const { createBackupScheduler } = require('./lib/backups');
 const { createMarketData } = require('./lib/marketdata');
@@ -124,9 +125,27 @@ function resolveWalletDataConfig(override) {
  * the routes already speak, so a test can still hand buildApp one
  * lane of its own.
  */
-function createSafetyLanes({ now = () => Date.now() } = {}) {
-  const rugcheck = createRugCheckLane({ now });
-  const goplus = createGoPlusLane({ now });
+function createSafetyLanes({ now = () => Date.now(), fetchImpl } = {}) {
+  // One shared mint index for both voices. Each lane resolving
+  // against its own Jupiter list would double the index traffic —
+  // and keyless Jupiter runs at 0.5 RPS, so the second lane's
+  // index fetch can starve outright (observed live on the first
+  // pass after the GoPlus lane shipped: badges landed, signals
+  // never got an index to resolve against). One Jupiter lane,
+  // consumed by both, exactly as the chain consumes it.
+  let jupiterLane = null;
+  const mintIndex = async () => {
+    if (!jupiterLane) jupiterLane = createJupiterLane({ fetchImpl, now });
+    const rows = await jupiterLane.list();
+    return rows.map((r) => ({
+      mint: r.id,
+      symbol: String(r.symbol || '').toLowerCase(),
+      name: r.name || null,
+      marketCap: r.market_cap != null ? r.market_cap : null,
+    }));
+  };
+  const rugcheck = createRugCheckLane({ now, fetchImpl, mintIndex });
+  const goplus = createGoPlusLane({ now, fetchImpl, mintIndex });
   return {
     rugcheck,
     goplus,

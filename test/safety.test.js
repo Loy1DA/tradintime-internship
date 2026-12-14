@@ -17,7 +17,7 @@ const {
   RUGCHECK_CACHE_MS, RUGCHECK_TOP_FLAGS,
 } = require('../lib/safety/rugcheck');
 const { createGoPlusLane, goplusSignal } = require('../lib/safety/goplus');
-const { buildApp, createServer } = require('../server');
+const { buildApp, createServer, createSafetyLanes } = require('../server');
 
 const T0 = 1_800_000_000_000;
 let t = T0;
@@ -416,6 +416,36 @@ async function run() {
     h.eq('health reports the GoPlus lane on', health.sources.goplus.on, true);
     h.eq('health reports the GoPlus lane healthy after serving', health.sources.goplus.ok, true);
     await new Promise((r) => server.close(r));
+  }
+
+  // ---- the composed lanes share ONE mint index -----------------------------------
+  {
+    t = T0;
+    const jupTokens = [
+      { id: MINT_SOL, symbol: 'SOL', name: 'Solana', usdPrice: 200, liquidity: 5_000_000, mcap: 100_000_000_000, stats24h: { priceChange: 3.5 } },
+      { id: MINT_BONK, symbol: 'BONK', name: 'Bonk', usdPrice: 0.00005, liquidity: 900_000, mcap: 3_000_000_000, stats24h: { priceChange: -12 } },
+    ];
+    const rug = rugFetch(SUMMARIES);
+    const gp = gpFetch(GP_REPORTS);
+    const calls = [];
+    const fetchImpl = async (url, opts = {}) => {
+      const u = String(url);
+      calls.push(u);
+      if (u.includes('jup.ag/tokens/v2/')) return okJson(jupTokens);
+      if (u.includes('rugcheck.xyz')) return rug(url, opts);
+      if (u.includes('gopluslabs.io')) return gp(url, opts);
+      throw new Error(`unmocked URL ${u}`);
+    };
+    const safety = createSafetyLanes({ now, fetchImpl });
+    const rows = [{ ...CG_SOL }, { ...JUP_BONK }];
+    await safety.annotate(rows);
+    h.check('the composed pass badges the row (the RugCheck voice)', Boolean(rows[0].risk));
+    h.check('the composed pass signals the same row (the GoPlus voice)', Boolean(rows[0].security));
+    h.check('the bonk row carries both voices too', Boolean(rows[1].risk && rows[1].security));
+    h.eq('both voices resolved against ONE shared index (one list round, not two)',
+      calls.filter((u) => u.includes('jup.ag/tokens/v2/')).length, 4);
+    const health = safety.health();
+    h.check('the composed health names both lanes', Boolean(health.rugcheck && health.goplus));
   }
 
   // ---- the default build composes BOTH safety voices ------------------------------
