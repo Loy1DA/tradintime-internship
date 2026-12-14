@@ -36,7 +36,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 463 checks, all must pass, no live API key needed
+npm test                    # 531 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -101,13 +101,13 @@ this repo was built inside the 1–15 Dec window:
 
 ### Screenshots
 
-Placeholders — captures from the live desk, per
+Captures from the live app, per
 [`docs/screenshots/shot-list.md`](docs/screenshots/shot-list.md):
 
-![The signed-in desk: the full token universe with a Source column labeling the lane that priced each row](docs/screenshots/01-landing-desk.png)
-![The trade ticket: plan fields (size, target, stop) filled before entry, with the token's RugCheck risk badge and its top flags shown before Confirm](docs/screenshots/02-trade-ticket.png)
-![The Notebook panel after real trades: live findings with their evidence numbers and the five habit leans](docs/screenshots/03-notebook.png)
-![The finalized grade reveal: total out of 100, the five input bars, the reasons, and the routing line — this real session scored 71.8 and was routed to TrAdAhOLiCs AnOnNoMuS for a re-sit](docs/screenshots/04-grade-reveal.png)
+![The front door: MeMeMaRt the store itself — entering the app means entering the store](docs/screenshots/01-store-entry.png)
+![The working table: the INtUrNvIeW panel on ThE fLOoR, signed in — markets, account, positions, and the live notebook where the intern works](docs/screenshots/02-interview-table.png)
+![The trade ticket: plan fields (size, target, stop) filled before entry, with the token's RugCheck risk badge and its top flags shown before Confirm](docs/screenshots/03-trade-ticket.png)
+![The verdict at RemBo's Console in MoMs BaCemINt: the finalized grade — total out of 100, the five input bars, the reasons, and the routing line — this real session scored 80 and was routed to TrAdAhOLiCs AnOnNoMuS for a re-sit](docs/screenshots/04-grade-reveal.png)
 
 ---
 
@@ -191,7 +191,7 @@ endpoint works keyless.
 ## Tests
 
 ```bash
-npm test                  # 463 checks, all must pass, NO live API key needed
+npm test                  # 531 checks, all must pass, NO live API key needed
 ```
 
 Eight suites (plain Node, zero dependencies, every check
