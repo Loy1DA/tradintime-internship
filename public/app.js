@@ -131,7 +131,7 @@ function renderAccount() {
   const pos = account.positions || [];
   $('positions').innerHTML = pos.length ? `<table><tr><th>Token</th><th>Qty</th><th>Entry</th><th>Plan</th><th></th></tr>${pos.map((p) => `
     <tr><td>${esc(p.name)} (${esc(String(p.symbol).toUpperCase())})</td><td>${p.qty.toFixed(4)}</td><td>${fmtUsd(p.entryPrice)}</td>
-    <td>${p.plan ? `target ${p.plan.targetPct != null ? fmtPct(p.plan.targetPct * 100 / 100 * 100) : '—'}, stop ${p.plan.stopPct != null ? fmtPct(Math.abs(p.plan.stopPct) * 100) : '—'}` : 'no plan'}</td>
+    <td>${p.plan ? `target ${p.plan.targetPct != null ? fmtPct(p.plan.targetPct * 100 / 100 * 100) : '—'}, stop ${p.plan.stopPct != null ? fmtPct(p.plan.stopPct * 100) : '—'}` : 'no plan'}</td>
     <td><button data-close="${p.id}" data-pct="50">Sell 50%</button> <button data-close="${p.id}" data-pct="100">Sell all</button></td></tr>`).join('')}</table>`
     : '<p class="muted">No open positions.</p>';
   for (const b of document.querySelectorAll('[data-close]')) {
