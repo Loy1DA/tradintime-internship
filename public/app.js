@@ -4,6 +4,13 @@
  * matters (cash, positions, records, grades) lives on the server. This
  * page signs the wallet in, shows the markets, places paper trades,
  * and renders the notebook the server sends back.
+ *
+ * One system, two stations (ruled 2026-12-13): the WORKING table lives
+ * in the INtUrNvIeW panel on ThE fLOoR (sign-in, markets, trades,
+ * positions, wallet, the live notebook); the VERDICT station lives in
+ * RemBo's Console panel in MoMs BaCemINt (standing, finalize, the
+ * grade reveal, the re-sit). No surface exists in both places — the
+ * grade is revealed at the console, and only at the console.
  */
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -64,6 +71,8 @@ function renderAuth() {
   $('logout-btn').classList.toggle('hidden', !address);
   $('account-panel').classList.toggle('hidden', !address);
   $('notebook-panel').classList.toggle('hidden', !address);
+  $('verdict-panel').classList.toggle('hidden', !address);
+  $('verdict-locked').classList.toggle('hidden', Boolean(address));
 }
 
 // ---------- Privy email sign-in ----------
@@ -111,6 +120,7 @@ function renderAccount() {
     `Status: <strong>${esc(account.status)}</strong> · Attempt ${account.attempt} · ` +
     `Cash: <strong>${fmtUsd(account.cash)}</strong> · Realized P&amp;L: <span class="${account.realized >= 0 ? 'pos' : 'neg'}">${fmtUsd(account.realized)}</span> <span class="muted">(displayed, never scored)</span>`;
   $('reenroll-btn').classList.toggle('hidden', account.status !== 'ta');
+  $('finalize-btn').classList.toggle('hidden', account.status !== 'intern');
   const pos = account.positions || [];
   $('positions').innerHTML = pos.length ? `<table><tr><th>Token</th><th>Qty</th><th>Entry</th><th>Plan</th><th></th></tr>${pos.map((p) => `
     <tr><td>${esc(p.name)} (${esc(String(p.symbol).toUpperCase())})</td><td>${p.qty.toFixed(4)}</td><td>${fmtUsd(p.entryPrice)}</td>
@@ -226,6 +236,25 @@ async function renderNotebook() {
   const lean = [1, 2, 3, 4, 5].map((i) => `${esc(nb.lean[i].name)}: ${nb.lean[i].findings} finding(s), ${nb.lean[i].pointsAtRisk} pts at risk`).join(' · ');
   $('notebook').innerHTML = `<p class="muted">Attempt ${nb.attempt} · ${nb.opens} opens · ${nb.closes} closes<br>${lean}</p>` +
     (nb.findings.length ? nb.findings.map((f) => `<p class="${f.points > 0 ? 'flag' : 'note'}">${esc(f.text)}</p>`).join('') : '<p class="muted">No findings yet — trade, and RemBo writes.</p>');
+  renderStanding(nb);
+}
+
+// ---------- The verdict station (RemBo's Console, MoMs BaCemINt) ----------
+// Standing is a read of the same server state the table works from —
+// attempt, opens, closes, and progress against the mechanical bars.
+// The grade itself is NOT computed here: it exists only when RemBo
+// reveals it at finalize, in the grade box below.
+function renderStanding(nb) {
+  if (!account || !nb) return;
+  const bars =
+    `Opens: <strong>${nb.opens}</strong> (the grade counts at 10+) · ` +
+    `Closes: <strong>${nb.closes}</strong> of 5 (bar) · ` +
+    `Realized P&amp;L: <span class="${account.realized >= 0 ? 'pos' : 'neg'}">${fmtUsd(account.realized)}</span> of +$100 (bar — displayed, never scored)`;
+  $('standing').innerHTML =
+    `Attempt ${account.attempt} · Status: <strong>${esc(account.status)}</strong><br>${bars}` +
+    (account.status === 'intern'
+      ? '<p class="muted">Finalize here and RemBo reveals the end grade from this attempt\'s record — the verdict happens at this console, and only here.</p>'
+      : '');
 }
 
 function renderGrade(g) {
@@ -240,7 +269,7 @@ $('connect-btn').addEventListener('click', () => connect().catch((e) => alert(e.
 $('privy-btn').addEventListener('click', () => $('privy-box').classList.toggle('hidden'));
 $('privy-send').addEventListener('click', () => privySendCode().catch((e) => alert(e.message)));
 $('privy-login').addEventListener('click', () => privyLogin().catch((e) => alert(e.message)));
-$('logout-btn').addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); address = null; account = null; renderAuth(); $('markets').textContent = 'Sign in to load the desk.'; $('wallet-panel').innerHTML = ''; });
+$('logout-btn').addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); address = null; account = null; renderAuth(); $('markets').textContent = 'Sign in to load the desk.'; $('wallet-panel').innerHTML = ''; $('standing').innerHTML = ''; $('grade-box').innerHTML = ''; });
 $('tm-cancel').addEventListener('click', () => $('trade-modal').classList.add('hidden'));
 $('tm-confirm').addEventListener('click', async () => {
   const sizeUsd = Number($('tm-size').value);
@@ -256,7 +285,7 @@ $('finalize-btn').addEventListener('click', async () => {
   try {
     const r = await api('/api/internship/finalize', { method: 'POST' });
     account = await api('/api/account');
-    renderAccount(); renderGrade(r.grade);
+    renderAccount(); renderGrade(r.grade); renderNotebook();
   } catch (e) { alert(e.message); }
 });
 $('reenroll-btn').addEventListener('click', async () => { await api('/api/internship/reenroll', { method: 'POST' }); await refresh(); });
