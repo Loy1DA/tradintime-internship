@@ -13,6 +13,8 @@ const {
 const { createJupiterLane } = require('../lib/market/jupiter');
 const { createPythLane, PYTH_FEED_IDS } = require('../lib/market/pyth');
 const { createDexScreenerLane } = require('../lib/market/dexscreener');
+const { createGeckoTerminalLane } = require('../lib/market/geckoterminal');
+const { buildSnapshot } = require('../lib/snapshot');
 const { buildApp, createServer } = require('../server');
 
 const T0 = 1_800_000_000_000;
@@ -97,7 +99,13 @@ async function run() {
   // ---- PRICE_PROVIDERS parsing ---------------------------------------------
   {
     h.eq('default chain order', JSON.stringify(parsePriceProviders('')), JSON.stringify(PRICE_PROVIDER_DEFAULT));
-    h.eq('order honored, unknown dropped, dupes dropped',
+    // The parked truth (2026-12-14): Pyth paywalled Hermes behind
+    // Pyth Pro and never once answered in production, so the
+    // default chain walks without it. The name stays valid — a
+    // deliberate opt-in can still put the lane back in the walk.
+    h.eq('the default chain is the parked chain (no pyth)',
+      JSON.stringify(PRICE_PROVIDER_DEFAULT), JSON.stringify(['jupiter', 'dexscreener', 'coingecko']));
+    h.eq('order honored, unknown dropped, dupes dropped — pyth stays a valid opt-in',
       JSON.stringify(parsePriceProviders('pyth, coingecko ,bogus,pyth')), JSON.stringify(['pyth', 'coingecko']));
     h.eq('single-lane chain parses', JSON.stringify(parsePriceProviders('coingecko')), JSON.stringify(['coingecko']));
   }
@@ -110,8 +118,8 @@ async function run() {
     const payload = await chain.getMarkets();
     const byId = new Map(payload.markets.map((m) => [m.id, m]));
     h.check('payload not stubbed', payload.stubbed === false);
-    h.eq('bitcoin priced by pyth (oracle beats the list)', byId.get('bitcoin').current_price, 95_000);
-    h.eq('bitcoin source label is pyth', byId.get('bitcoin').source, 'pyth');
+    h.eq('bitcoin priced by coingecko (parked pyth no longer walks)', byId.get('bitcoin').current_price, 90_000);
+    h.eq('bitcoin source label is coingecko', byId.get('bitcoin').source, 'coingecko');
     h.eq('solana priced by jupiter (head of chain)', byId.get('solana').current_price, 200);
     h.eq('solana source label is jupiter', byId.get('solana').source, 'jupiter');
     h.eq('solana keeps the coingecko sparkline for context', JSON.stringify(byId.get('solana').sparkline_in_7d.price), JSON.stringify([4, 5, 6]));
@@ -141,7 +149,10 @@ async function run() {
 
     // health after a good pass
     const health = chain.health();
-    h.check('health reports every lane', ['jupiter', 'pyth', 'dexscreener', 'coingecko'].every((k) => health[k] && health[k].on === true));
+    h.check('health reports every lane', ['jupiter', 'dexscreener', 'coingecko'].every((k) => health[k] && health[k].on === true));
+    h.check('health carries the geckoterminal history lane beside the price lanes',
+      Boolean(health.geckoterminal && health.geckoterminal.on === true));
+    h.check('parked pyth is absent from health — not a red lane, no lane at all', !('pyth' in health));
     h.eq('jupiter health ok after success', health.jupiter.ok, true);
     h.check('jupiter lastOkAt recorded', typeof health.jupiter.lastOkAt === 'string');
     h.eq('coingecko health ok after success', health.coingecko.ok, true);
@@ -165,8 +176,8 @@ async function run() {
     const chain = createChainedProvider({ fetchImpl, now });
     const payload = await chain.getMarkets();
     const btc = payload.markets.find((m) => m.id === 'bitcoin');
-    h.eq('namesake token does not price bitcoin — pyth does', btc.current_price, 95_000);
-    h.eq('bitcoin label stays pyth', btc.source, 'pyth');
+    h.eq('namesake token does not price bitcoin — coingecko does', btc.current_price, 90_000);
+    h.eq('bitcoin label stays coingecko', btc.source, 'coingecko');
     // All-coins: the namesake still TRADES — as itself, under its own
     // mint and its own name. What it can never do is price Bitcoin.
     const fake = payload.markets.find((m) => m.id === MINT_FAKE_BTC);
@@ -214,7 +225,7 @@ async function run() {
     const health = chain.health();
     h.eq('jupiter health records the failure', health.jupiter.ok, false);
     h.check('jupiter lastError names the failure', /unreachable/.test(health.jupiter.lastError || ''));
-    h.eq('pyth health records the 500', health.pyth.ok, false);
+    h.check('parked pyth is absent from failover health too', !('pyth' in health));
     h.eq('coingecko health still ok', health.coingecko.ok, true);
   }
 
@@ -231,8 +242,8 @@ async function run() {
     const chain = createChainedProvider({ fetchImpl, now, timeoutMs: 50 });
     const payload = await chain.getMarkets();
     const sol = payload.markets.find((m) => m.id === 'solana');
-    h.eq('hanging head lane times out and pyth prices solana', sol.current_price, 195);
-    h.eq('timeout failover label is pyth', sol.source, 'pyth');
+    h.eq('hanging head lane times out and coingecko prices solana', sol.current_price, 190);
+    h.eq('timeout failover label is coingecko', sol.source, 'coingecko');
     h.check('jupiter health shows the timeout', /timeout/.test(chain.health().jupiter.lastError || ''));
   }
 
@@ -286,7 +297,8 @@ async function run() {
     const payload = await chain.getMarkets();
     h.check('subset chain serves rows', payload.markets.length >= 3);
     h.check('subset chain labels everything coingecko', payload.markets.every((m) => m.source === 'coingecko'));
-    h.eq('subset chain health has only its lane', JSON.stringify(Object.keys(chain.health())), JSON.stringify(['coingecko']));
+    h.eq('subset chain health has its lane plus the history lane',
+      JSON.stringify(Object.keys(chain.health())), JSON.stringify(['coingecko', 'geckoterminal']));
   }
 
   // ---- CoinGecko provider: top-250 universe, provenance, health --------------
@@ -321,7 +333,9 @@ async function run() {
     h.check('keyed jupiter sends the x-api-key header', keyed.calls.every((c) => c.opts.headers && c.opts.headers['x-api-key'] === 'test-key'));
   }
 
-  // ---- Pyth lane units ----------------------------------------------------------
+  // ---- Pyth lane units (the lane is PARKED — out of the default
+  //      chain — but the code is kept and stays tested: naming it in
+  //      PRICE_PROVIDERS is the deliberate opt-in that revives it) ---
   {
     t = T0;
     const fetchImpl = happyFetch();
@@ -354,6 +368,110 @@ async function run() {
     h.eq('dexscreener picks the deepest solana pair', byMint.get('bonk-row').price, 2.0);
     const bySearch = await lane.priceMany([{ id: 'bonk-row', symbol: 'bonk', name: 'Bonk', marketCap: 3_000_000_000, mint: null }]);
     h.check('dexscreener search rejects symbol mismatch and namesakes alike', !bySearch.has('bonk-row'));
+  }
+
+  // ---- GeckoTerminal history lane units -----------------------------------------
+  {
+    t = T0;
+    const GT_POOLS = { data: [
+      { attributes: { address: 'PoolThin11111111111111111111111111111111111', reserve_in_usd: '5000' } },
+      { attributes: { address: 'PoolDeep11111111111111111111111111111111111', reserve_in_usd: '900000' } },
+    ] };
+    const GT_OHLCV = { data: { attributes: { ohlcv_list: [
+      [1_700_003_600, 3, 3.5, 2.5, 3.25, 100],
+      [1_700_000_000, 2, 2.5, 1.5, 2.25, 90],
+    ] } } };
+    const gtRoutes = (poolsBody) => [
+      ['api.geckoterminal.com/api/v2/networks/solana/tokens/', poolsBody],
+      ['api.geckoterminal.com/api/v2/networks/solana/pools/', okJson(GT_OHLCV)],
+    ];
+    const fetchImpl = mockFetch(gtRoutes(okJson(GT_POOLS)));
+    const lane = createGeckoTerminalLane({ fetchImpl, now });
+    const history = await lane.historyForMint(MINT_BONK);
+    h.eq('history returns the hourly closes, oldest first', JSON.stringify(history), JSON.stringify([2.25, 3.25]));
+    h.check('history reads the DEEPEST pool, not the first listed',
+      fetchImpl.calls.some((c) => c.url.includes('/pools/PoolDeep')));
+    const callsAfterFirst = fetchImpl.calls.length;
+    const again = await lane.historyForMint(MINT_BONK);
+    h.eq('a second read inside the cache makes no new call', fetchImpl.calls.length, callsAfterFirst);
+    h.eq('the cached history is the same read', JSON.stringify(again), JSON.stringify([2.25, 3.25]));
+    h.eq('lane health is ok after serving history', lane.health().ok, true);
+
+    const emptyLane = createGeckoTerminalLane({ fetchImpl: mockFetch(gtRoutes(okJson({ data: [] }))), now });
+    h.eq('a token with no pools has no history — an absence, not an error', await emptyLane.historyForMint(MINT_BONK), null);
+
+    // The free tier is a shared pool: the lane caps its own calls in
+    // a trailing window and answers "not now" instead of bursting.
+    const cappedFetch = mockFetch(gtRoutes(okJson(GT_POOLS)));
+    const capped = createGeckoTerminalLane({ fetchImpl: cappedFetch, now, ratePerMin: 2 });
+    h.check('the first mint spends the window (pools + ohlcv)', (await capped.historyForMint(MINT_BONK)) !== null);
+    h.eq('a second mint past the cap gets no history this pass', await capped.historyForMint(MINT_TINY), null);
+    h.eq('the cap held — no third call was made', cappedFetch.calls.length, 2);
+
+    // fillRow: fills only an empty sparkline, and labels it.
+    const row = { id: MINT_BONK, sparkline_in_7d: { price: [] } };
+    const fillLane = createGeckoTerminalLane({ fetchImpl: mockFetch(gtRoutes(okJson(GT_POOLS))), now });
+    h.eq('fillRow fills an empty sparkline', await fillLane.fillRow(row, MINT_BONK), true);
+    h.eq('the filled sparkline carries the closes', JSON.stringify(row.sparkline_in_7d.price), JSON.stringify([2.25, 3.25]));
+    h.eq('the filled history is labeled with its lane', row.sparklineSource, 'geckoterminal');
+    const richRow = { id: 'solana', sparkline_in_7d: { price: [4, 5, 6] } };
+    h.eq('fillRow never overwrites an existing history', await fillLane.fillRow(richRow, MINT_SOL), false);
+    h.eq('the existing history is untouched', JSON.stringify(richRow.sparkline_in_7d.price), JSON.stringify([4, 5, 6]));
+  }
+
+  // ---- the chain fills long-tail history from GeckoTerminal ----------------------
+  {
+    t = T0;
+    const GT_POOLS = { data: [{ attributes: { address: 'PoolDeep11111111111111111111111111111111111', reserve_in_usd: '900000' } }] };
+    const GT_OHLCV = { data: { attributes: { ohlcv_list: [
+      [1_700_003_600, 3, 3.5, 2.5, 3.25, 100],
+      [1_700_000_000, 2, 2.5, 1.5, 2.25, 90],
+    ] } } };
+    const gtFetch = () => mockFetch([
+      ['jup.ag/tokens/v2/tag', okJson(JUP_TOKENS_VERIFIED)],
+      ['jup.ag/tokens/v2/toporganicscore', okJson(JUP_TOKENS_ORGANIC)],
+      ['jup.ag/tokens/v2/toptraded', okJson(JUP_TOKENS_TRADED)],
+      ['jup.ag/tokens/v2/toptrending', okJson([])],
+      ['jup.ag/tokens/v2/search', (u) => {
+        const q = new URL(u).searchParams.get('query');
+        return okJson(q === MINT_BONK ? [JUP_TOKENS_ORGANIC[1]] : []);
+      }],
+      ['jup.ag/price/v3', (u) => {
+        const ids = new URL(u).searchParams.get('ids').split(',');
+        const body = {};
+        for (const id of ids) body[id] = { usdPrice: 42, priceChange24h: 0 };
+        return okJson(body);
+      }],
+      ['api.dexscreener.com', okJson({ pairs: [] })],
+      ['api.coingecko.com/api/v3/coins/markets', (u) => okJson(u.includes('ids=') ? CG_ROWS.filter((r) => u.includes(`ids=${r.id}`)) : CG_ROWS)],
+      ['api.coingecko.com/api/v3/search/trending', okJson({ coins: [] })],
+      ['api.geckoterminal.com/api/v2/networks/solana/tokens/', okJson(GT_POOLS)],
+      ['api.geckoterminal.com/api/v2/networks/solana/pools/', okJson(GT_OHLCV)],
+    ]);
+    const chain = createChainedProvider({ fetchImpl: gtFetch(), now });
+    const payload = await chain.getMarkets();
+    const byId = new Map(payload.markets.map((m) => [m.id, m]));
+    h.eq('a jupiter row gains a geckoterminal history in the payload',
+      JSON.stringify(byId.get(MINT_BONK).sparkline_in_7d.price), JSON.stringify([2.25, 3.25]));
+    h.eq('the filled history is labeled geckoterminal', byId.get(MINT_BONK).sparklineSource, 'geckoterminal');
+    h.eq('the price label still names the pricing lane', byId.get(MINT_BONK).source, 'jupiter');
+    h.eq('a coingecko row keeps its own sparkline', JSON.stringify(byId.get('solana').sparkline_in_7d.price), JSON.stringify([4, 5, 6]));
+    h.eq('the kept sparkline is labeled coingecko', byId.get('solana').sparklineSource, 'coingecko');
+    h.eq('geckoterminal health is ok after filling', chain.health().geckoterminal.ok, true);
+
+    // The trade path: getCoin fills on demand, and the snapshot the
+    // desk freezes finally has volatility to measure on a long-tail
+    // token — the whole point of the lane.
+    const chain2 = createChainedProvider({ fetchImpl: gtFetch(), now });
+    const bonk = await chain2.getCoin(MINT_BONK);
+    h.eq('getCoin fills the history on demand', JSON.stringify(bonk.sparkline_in_7d.price), JSON.stringify([2.25, 3.25]));
+    h.eq('getCoin labels the filled history', bonk.sparklineSource, 'geckoterminal');
+    const snap = buildSnapshot({
+      coin: bonk, price: bonk.current_price, benchmarkBtcChange24h: 0,
+      trendingRank: null, equity: 10_000, cash: 10_000, plan: null, at: T0,
+    });
+    h.eq('the snapshot sees the filled history (2 hourly points)', snap.volatility.hourlyPoints, 2);
+    h.check('the snapshot range opens over the filled history', snap.range7d !== null);
   }
 
   // ---- /api/health carries per-lane sources, old fields intact ------------------

@@ -177,15 +177,33 @@ async function renderWallet() {
 
 let marketQuery = '';
 
-// ---------- RugCheck risk badges ----------
+// ---------- RugCheck risk badges + GoPlus signals ----------
 // A badge is information, never a gate: it renders where the server
 // attached one (verified mint only) and says so when it is stale.
 // No badge is a normal state — most rows simply have no verified
 // Solana mint or no RugCheck report, and the desk does not guess.
+// GoPlus is the second, independent safety voice beside RugCheck:
+// its own signal, its own label. When the two disagree, the desk
+// shows both and says so — disagreement is information too.
 const RISK_CLASS = { Good: 'note', Caution: 'flag', Danger: 'neg' };
 
 function riskBadgeText(risk) {
   return `RugCheck: ${risk.band} (score ${risk.score})${risk.stale ? ' — stale' : ''}`;
+}
+
+function goplusSummaryText(sec) {
+  const flags = sec.flags || [];
+  const head = flags.length ? flags[0].name.split(' — ')[0] : 'no authority flags';
+  const more = flags.length > 1 ? ` +${flags.length - 1} more` : '';
+  return `GoPlus: ${head}${more}${sec.stale ? ' — stale' : ''}`;
+}
+
+/** Danger by one voice and not the other is a disagreement worth naming. */
+function safetyDisagree(risk, sec) {
+  if (!risk || !sec) return false;
+  const rugDanger = risk.band === 'Danger';
+  const goDanger = (sec.flags || []).some((f) => f.level === 'danger');
+  return rugDanger !== goDanger;
 }
 
 // The served list is the liquid core of an all-coins universe
@@ -207,7 +225,7 @@ function renderMarkets() {
     <tr><td>${esc(c.name)} (${esc(String(c.symbol).toUpperCase())})</td><td>${fmtUsd(c.current_price)}</td>
     <td class="${(c.price_change_percentage_24h || 0) >= 0 ? 'pos' : 'neg'}">${fmtPct(c.price_change_percentage_24h)}</td>
     <td class="muted">${esc(c.source || '—')}</td>
-    <td>${c.risk ? `<span class="${RISK_CLASS[c.risk.band] || 'muted'}">${esc(riskBadgeText(c.risk))}</span>` : '<span class="muted">—</span>'}</td>
+    <td>${c.risk ? `<span class="${RISK_CLASS[c.risk.band] || 'muted'}">${esc(riskBadgeText(c.risk))}</span>` : '<span class="muted">—</span>'}${c.security ? `<br><span class="muted">${esc(goplusSummaryText(c.security))}</span>` : ''}</td>
     <td><button data-buy="${esc(c.id)}">Buy</button></td></tr>`).join('')}</table>`
     : '<p class="muted">No tokens match that search.</p>';
   for (const b of document.querySelectorAll('[data-buy]')) b.addEventListener('click', () => openTradeBox(b.dataset.buy));
@@ -228,12 +246,28 @@ function openTradeBox(coinId) {
   // The risk badge shows BEFORE confirm — the last honest moment to
   // see it. It never disables the trade; knowing is the point.
   const risk = tradeCoin.risk;
+  const sec = tradeCoin.security || null;
   $('tm-risk').innerHTML = (risk
     ? `<p class="${RISK_CLASS[risk.band] || 'muted'}">${esc(riskBadgeText(risk))}${risk.fetchedAt ? ` <span class="muted">· checked ${esc(new Date(risk.fetchedAt).toLocaleString())}</span>` : ''}</p>` +
       (risk.flags && risk.flags.length
         ? risk.flags.map((f) => `<p class="flag">${esc(f.name)}${f.level ? ` (${esc(f.level)})` : ''}</p>`).join('')
         : '<p class="muted">No risk flags in the report.</p>')
     : '<p class="muted">No RugCheck badge for this token — no verified Solana mint or no report. The trade is yours to judge.</p>') +
+    // GoPlus, the second voice, in the same before-confirm moment:
+    // its own label, its own flags, never merged into RugCheck's
+    // verdict — and when the two disagree, the ticket says so.
+    (sec
+      ? `<p class="muted">GoPlus — a second, independent safety check${sec.fetchedAt ? ` · checked ${esc(new Date(sec.fetchedAt).toLocaleString())}` : ''}${sec.stale ? ' · <span class="flag">stale</span>' : ''}</p>` +
+        (sec.flags && sec.flags.length
+          ? sec.flags.map((f) => `<p class="flag">${esc(f.name)}${f.level ? ` (${esc(f.level)})` : ''}</p>`).join('')
+          : '<p class="muted">GoPlus reports no mint, freeze, or metadata flags on this token.</p>') +
+        (sec.topHolderPct != null
+          ? `<p class="muted">Largest holder: ${esc(String(sec.topHolderPct))}% of supply${sec.holderCount != null ? ` · ${esc(Number(sec.holderCount).toLocaleString())} holders` : ''} (via GoPlus).</p>`
+          : '')
+      : '<p class="muted">No GoPlus signal for this token — no verified Solana mint or no report.</p>') +
+    (safetyDisagree(risk, sec)
+      ? '<p class="flag">The two safety checks disagree on this token — read both. The disagreement is information too.</p>'
+      : '') +
     // Thin liquidity is a warning in the same spirit: the desk
     // names it before confirm and blocks nothing. Prices on tokens
     // this thin can move between the quote you see and the close.

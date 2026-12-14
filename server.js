@@ -17,7 +17,8 @@
  *       MARKET_DATA=fixture   → scriptable in-memory market (dev/tests)
  *       MARKET_DATA=coingecko → the single CoinGecko lane alone
  *       PRICE_PROVIDERS       → price chain order/membership (default
- *                               jupiter,pyth,dexscreener,coingecko)
+ *                               jupiter,dexscreener,coingecko — Pyth
+ *                               is parked; naming it opts back in)
  *       JUPITER_API_KEY       → optional; Jupiter runs keyless without it
  *       WALLET_PROVIDERS=phantom
  *       PRIVY_APP_ID          → overrides the baked-in Privy app id;
@@ -43,6 +44,10 @@
  *       RUGCHECK_API_KEY      → optional; the RugCheck badge lane runs
  *                               on the keyless public endpoint without
  *                               it (the key raises its limits)
+ *       GOPLUS_API_KEY        → optional; the GoPlus second-safety
+ *                               lane runs keyless on the open Solana
+ *                               beta endpoint without it (when set,
+ *                               the key rides as a Bearer token)
  */
 const http = require('http');
 const fs = require('fs');
@@ -64,6 +69,7 @@ const { createProofStore } = require('./lib/wallet/proof');
 const { createWalletProviders } = require('./lib/wallet/providers');
 const { createWalletData } = require('./lib/wallet/helius');
 const { createRugCheckLane } = require('./lib/safety/rugcheck');
+const { createGoPlusLane } = require('./lib/safety/goplus');
 const { createStore } = require('./lib/store');
 const { createBackupScheduler } = require('./lib/backups');
 const { createMarketData } = require('./lib/marketdata');
@@ -109,6 +115,30 @@ function resolveWalletDataConfig(override) {
   };
 }
 
+/**
+ * The safety lanes, composed (2026-12-14): RugCheck badges
+ * (row.risk) and the GoPlus second voice (row.security) annotate
+ * the same rows in separate passes — each free to fail without
+ * silencing the other, both information and never a gate. The
+ * composite keeps the single-lane interface (annotate + health)
+ * the routes already speak, so a test can still hand buildApp one
+ * lane of its own.
+ */
+function createSafetyLanes({ now = () => Date.now() } = {}) {
+  const rugcheck = createRugCheckLane({ now });
+  const goplus = createGoPlusLane({ now });
+  return {
+    rugcheck,
+    goplus,
+    async annotate(rows) {
+      try { await rugcheck.annotate(rows); } catch { /* badges are decoration */ }
+      try { await goplus.annotate(rows); } catch { /* signals are decoration */ }
+      return rows;
+    },
+    health: () => ({ ...rugcheck.health(), ...goplus.health() }),
+  };
+}
+
 function buildApp({
   now = () => Date.now(),
   marketKind = null,
@@ -125,7 +155,7 @@ function buildApp({
   const desk = createDesk({ store, market, now });
   const internship = createInternship({ store, desk, now });
   const wallet = createWalletData({ ...resolveWalletDataConfig(walletData), now });
-  const safetyLane = safety || createRugCheckLane({ now });
+  const safetyLane = safety || createSafetyLanes({ now });
   // State backups (lib/backups.js): the store already took its boot
   // snapshot inside createStore; this scheduler adds the hourly and
   // daily rotations. It is only STARTED by the main entrypoint —
@@ -249,10 +279,12 @@ function createServer(app) {
       }
       if (p === '/api/markets' && req.method === 'GET') {
         const payload = await app.market.getMarkets();
-        // RugCheck badges ride the rows they describe (spec B3). The
-        // lane annotates best-effort and never throws: an outage
-        // means the payload simply carries no badges — prices,
-        // trading and grading are never downstream of a badge.
+        // The safety lanes ride the rows they describe (spec B3):
+        // RugCheck badges (row.risk) and GoPlus signals
+        // (row.security). Annotation is best-effort and never
+        // throws: an outage means the payload simply carries no
+        // badge or signal — prices, trading and grading are never
+        // downstream of either.
         if (!payload.stubbed && app.safety) {
           try { await app.safety.annotate(payload.markets); } catch { /* badges are decoration */ }
         }
@@ -349,4 +381,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { buildApp, createServer, COOKIE, DEFAULT_PRIVY_APP_ID };
+module.exports = { buildApp, createServer, createSafetyLanes, COOKIE, DEFAULT_PRIVY_APP_ID };

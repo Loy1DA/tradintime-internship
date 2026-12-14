@@ -30,6 +30,8 @@ services:
         sync: false
       - key: RUGCHECK_API_KEY
         sync: false
+      - key: GOPLUS_API_KEY
+        sync: false
       # Bearer secret for the off-service state-backup pull
       # (GET /api/admin/state-export). Eric invents a long random
       # value and sets it here; the same value goes in

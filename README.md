@@ -36,7 +36,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 578 checks, all must pass, no live API key needed
+npm test                    # 678 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -52,10 +52,11 @@ email sign-in fails closed and Phantom sign-in works untouched.
   behind a 10-minute list cache sized to the Demo plan's 10,000
   calls/month budget; 24h change and 7-day sparklines feed the frozen
   trade snapshots (position in the 7-day range, volatility).
-- CoinGecko is one lane of the four-lane price chain
-  (Jupiter → Pyth → DexScreener → CoinGecko) — the chain's breadth anchor
+- CoinGecko is one lane of the three-lane price chain
+  (Jupiter → DexScreener → CoinGecko) — the chain's breadth anchor
   and failover floor. First healthy answer wins; every served row is
-  labeled with the lane that priced it.
+  labeled with the lane that priced it. (A fourth lane, Pyth, is
+  parked — see the market-data section below.)
 - CoinGecko data is attributed wherever it is shown, per the CoinGecko
   attribution guide. The API key stays server-side.
 
@@ -74,15 +75,24 @@ email sign-in fails closed and Phantom sign-in works untouched.
 - **Token risk:** RugCheck reports are resolved per Solana mint and
   attached only through a verified mint (the Jupiter token index plus an
   identity gate) — never by ticker symbol alone. The badge is
-  information only; it never blocks a trade.
+  information only; it never blocks a trade. GoPlus is a second,
+  independent safety voice on the same terms: its Solana
+  token-security signal (mint/freeze authority, metadata mutability,
+  holder concentration) rides the same rows under its own label, and
+  the two lanes disagreeing about a token is surfaced as information,
+  not averaged away.
 - **Prices:** Jupiter's Solana token index (the verified list plus the
   category lists — thousands of tokens, no liquidity floor) and price
-  APIs, Pyth Hermes oracle prices for the majors, and DexScreener
-  DEX pair prices are the chain's Solana-native lanes. The tradable
+  APIs and DexScreener DEX pair prices are the chain's Solana-native
+  lanes. The tradable
   universe is every Solana token with a live price: the served list
   is its liquid core, and desk search (`/api/markets/search`) reaches
   the full Jupiter index and DexScreener's pairs by name, ticker, or
-  mint address.
+  mint address. GeckoTerminal (CoinGecko's on-chain API) is the
+  history lane beside the chain: it fills the 7-day hourly sparkline
+  of mint-resolved rows whose pricing lane carries none, labeled
+  `sparklineSource`, so trade snapshots measure volatility on
+  long-tail tokens too.
 
 ### Built from 1 Dec 2026 onwards
 
@@ -99,6 +109,10 @@ this repo was built inside the 1–15 Dec window:
   activity (Dec 13)
 - The RugCheck badge lane: per-mint risk bands on the market rows and in
   the trade ticket (Dec 13)
+- Pyth parked (it paywalled Hermes behind Pyth Pro and never answered
+  in production), the GeckoTerminal history lane for long-tail
+  sparklines, and GoPlus as a second safety voice beside RugCheck
+  (Dec 14)
 - A compressed-clock rehearsal of the full internship: five scripted
   players producing real end grades from real recorded trades, books
   reconciling to the cent (Dec 13)
@@ -148,17 +162,28 @@ Env: `PORT` (default 3100) · `COINGECKO_API_KEY` / `COINGECKO_API_PLAN`
 `PRIVY_APP_ID` (defaults to Eric's real app id; set empty to disable
 Privy) · `PRIVY_APP_SECRET` (see the Privy section — Eric sets it, it is
 never in code) · `PRICE_PROVIDERS` (the price chain's order/membership;
-default `jupiter,pyth,dexscreener,coingecko`) · `JUPITER_API_KEY`
+default `jupiter,dexscreener,coingecko` — `pyth` stays a valid name
+but is parked, out of the default) · `JUPITER_API_KEY`
 (optional — the Jupiter lane runs keyless without it) ·
 `HELIUS_API_KEY` / `QUICKNODE_RPC_URL` / `ALCHEMY_API_KEY` /
 `SOLANA_RPC_URL` (all optional — the wallet lane's RPC chain; with
 none set, wallet reads run on the Solana public RPC alone) ·
-`RUGCHECK_API_KEY` (optional — the badge lane runs keyless without it).
+`RUGCHECK_API_KEY` (optional — the badge lane runs keyless without it) ·
+`GOPLUS_API_KEY` (optional — the GoPlus lane runs keyless on the open
+Solana beta endpoint without it; when set, it rides as a Bearer token).
 
 Market data is a provider chain (Workstream B, step 1): Jupiter →
-Pyth → DexScreener → CoinGecko, first healthy answer wins, and every
+DexScreener → CoinGecko, first healthy answer wins, and every
 row the desk serves is labeled with the lane that priced it
-(`source`). CoinGecko serves the top 250 by market cap behind a
+(`source`). Pyth is parked (2026-12-14): Pyth paywalled its Hermes
+API behind Pyth Pro on 2026-08-26 — restoring it is $500/month for
+three majors the chain already prices elsewhere — and the lane
+never once succeeded in production, so it is out of the default
+chain and out of `/api/health`; the code stays, and naming `pyth`
+in `PRICE_PROVIDERS` is the deliberate opt-in that revives it.
+Beside the chain, the GeckoTerminal lane fills 7-day hourly
+history (labeled `sparklineSource`) for mint-resolved rows that
+have none. CoinGecko serves the top 250 by market cap behind a
 10-minute list cache (sized to the Demo key's 10,000 calls/month);
 Jupiter adds its whole Solana token index — the verified tag list
 merged with the category lists, thousands of tokens. There is no
@@ -200,7 +225,7 @@ endpoint works keyless.
 ## Tests
 
 ```bash
-npm test                  # 578 checks, all must pass, NO live API key needed
+npm test                  # 678 checks, all must pass, NO live API key needed
 ```
 
 Eight suites (plain Node, zero dependencies, every check
@@ -266,7 +291,7 @@ lib/
                            function anywhere that edits or deletes a trade
                            record. JSON file, atomic write-through
   marketdata.js            the provider layer: the price chain
-                           (Jupiter → Pyth → DexScreener → CoinGecko,
+                           (Jupiter → DexScreener → CoinGecko,
                            first healthy answer wins, per-row source
                            labels, BTC benchmark on every payload, stub
                            on total failure), the CoinGecko provider
@@ -274,15 +299,26 @@ lib/
                            fixture provider for tests/dev
   market/                  one file per lane: jupiter.js (Tokens v2
                            universe + full-index search, Price v3),
-                           pyth.js (Hermes oracle prices for the
-                           majors), dexscreener.js (DEX pair prices
-                           + pair search), lane.js (timeout fetch +
-                           per-lane health)
+                           dexscreener.js (DEX pair prices
+                           + pair search), geckoterminal.js (the
+                           history lane: per-pool hourly OHLCV filling
+                           long-tail sparklines, labeled
+                           sparklineSource), pyth.js (Hermes oracle
+                           prices for the majors — PARKED, out of the
+                           default chain since the Pyth Pro paywall),
+                           lane.js (timeout fetch + per-lane health)
   safety/rugcheck.js       the RugCheck badge lane: by-mint risk
                            reports behind a six-hour cache, attached
                            only through a verified mint (the Jupiter
                            index + the identity gate); information
                            only — it can remove a badge, never a trade
+  safety/goplus.js         the GoPlus lane: a second, independent
+                           safety voice — mint/freeze authority,
+                           metadata mutability, holder concentration
+                           per verified mint, on the same cache and
+                           budget discipline; information only, and
+                           its disagreement with RugCheck is surfaced,
+                           never averaged away
   snapshot.js              the frozen context captured at execution: price,
                            position in the 7-day range, volatility from the
                            HOURLY points in the 7-day sparkline (average

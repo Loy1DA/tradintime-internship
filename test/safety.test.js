@@ -16,6 +16,7 @@ const {
   createRugCheckLane, resolveMint, rugBand,
   RUGCHECK_CACHE_MS, RUGCHECK_TOP_FLAGS,
 } = require('../lib/safety/rugcheck');
+const { createGoPlusLane, goplusSignal } = require('../lib/safety/goplus');
 const { buildApp, createServer } = require('../server');
 
 const T0 = 1_800_000_000_000;
@@ -263,6 +264,172 @@ async function run() {
     h.eq('the trade still executes with the safety lane down (status)', opened.res.status, 200);
     h.check('the trade record exists — the badge was never a gate', Boolean(opened.body.record && opened.body.record.id));
     await new Promise((r) => server.close(r));
+  }
+
+  // ==========================================================================
+  // GoPlus — the second safety voice (2026-12-14). Same mint
+  // discipline, different methodology: the signal attaches only
+  // through a verified mint, rides its own row field (security,
+  // beside RugCheck's risk), and its absence — lane down, no
+  // report, key refused — never touches a trade.
+  // ==========================================================================
+  console.log('GoPlus safety lane');
+
+  const GP_REPORTS = {
+    [MINT_BONK]: {
+      mintable: { authority: ['Creator111111111111111111111111111111111'], status: '1' },
+      freezable: { authority: [], status: '0' },
+      metadata_mutable: { metadata_upgrade_authority: [{ address: 'Creator111111111111111111111111111111111' }], status: '1' },
+      non_transferable: '0',
+      holder_count: '1015310',
+      holders: [{ percent: '0.25' }, { percent: '0.10' }, { percent: '0.05' }],
+    },
+    [MINT_SOL]: {
+      mintable: { authority: [], status: '0' },
+      freezable: { authority: [], status: '0' },
+      metadata_mutable: { metadata_upgrade_authority: [], status: '0' },
+      non_transferable: '0',
+      holder_count: '500000',
+      holders: [{ percent: '0.03' }, { percent: '0.02' }],
+    },
+  };
+
+  function gpFetch(reports, { refuseKeyed = false } = {}) {
+    const calls = [];
+    const fetchImpl = async (url, opts = {}) => {
+      const u = String(url);
+      calls.push({ url: u, opts });
+      if (refuseKeyed && opts.headers && opts.headers.Authorization) return errRes(401);
+      const mint = new URL(u).searchParams.get('contract_addresses');
+      return okJson({ code: 1, message: 'OK', result: reports[mint] ? { [mint]: reports[mint] } : {} });
+    };
+    fetchImpl.calls = calls;
+    return fetchImpl;
+  }
+  const gpLaneWith = (fetchImpl, extra = {}) =>
+    createGoPlusLane({ fetchImpl, now, mintIndex: indexOf(INDEX), ...extra });
+
+  // ---- extraction: GoPlus fields become the desk's vocabulary -----------------
+  {
+    const sig = goplusSignal(GP_REPORTS[MINT_BONK]);
+    h.eq('mint authority live reads active', sig.mintAuthorityActive, true);
+    h.eq('renounced freeze authority reads inactive', sig.freezeAuthorityActive, false);
+    h.eq('mutable metadata reads mutable', sig.metadataMutable, true);
+    h.eq('the token is transferable', sig.nonTransferable, false);
+    h.eq('top holder percent is the largest fraction, as a percent', sig.topHolderPct, 25);
+    h.eq('top-10 percent sums the book', sig.top10HolderPct, 40);
+    h.eq('holder count carries through', sig.holderCount, 1_015_310);
+    h.eq('the first flag is the mint authority, at danger', sig.flags[0].level, 'danger');
+    h.check('the mint flag names the authority', /Mint authority/.test(sig.flags[0].name));
+    h.check('the metadata flag rides too', sig.flags.some((f) => /Metadata/.test(f.name)));
+    h.check('the concentration flag rides too', sig.flags.some((f) => /Top holder/.test(f.name)));
+    h.eq('flags cap at three', sig.flags.length, 3);
+    const clean = goplusSignal(GP_REPORTS[MINT_SOL]);
+    h.eq('a renounced token earns no flags', clean.flags.length, 0);
+    h.eq('a clean token still reports its top holder', clean.topHolderPct, 3);
+    h.eq('no payload, no signal', goplusSignal(null), null);
+    h.eq('a non-object payload, no signal', goplusSignal('nope'), null);
+  }
+
+  // ---- the signal itself, and the key situation --------------------------------
+  {
+    t = T0;
+    const fetchImpl = gpFetch(GP_REPORTS);
+    const lane = gpLaneWith(fetchImpl);
+    const sig = await lane.signalForMint(MINT_BONK);
+    h.eq('the signal names its source', sig.source, 'goplus');
+    h.eq('a fresh signal is not stale', sig.stale, false);
+    h.eq('the signal stamps when it was fetched', sig.fetchedAt, new Date(T0).toISOString());
+    h.check('the keyless call sends no Authorization header', !(fetchImpl.calls[0].opts.headers || {}).Authorization);
+    h.check('the call names the mint in the query', fetchImpl.calls[0].url.includes(`contract_addresses=${MINT_BONK}`));
+
+    const keyed = gpFetch(GP_REPORTS);
+    await gpLaneWith(keyed, { apiKey: 'dummy-goplus-key' }).signalForMint(MINT_SOL);
+    h.eq('a configured key rides as a Bearer token', keyed.calls[0].opts.headers.Authorization, 'Bearer dummy-goplus-key');
+
+    // A refused key must not blind the lane: one keyless retry.
+    const refused = gpFetch(GP_REPORTS, { refuseKeyed: true });
+    const rescued = await gpLaneWith(refused, { apiKey: 'stale-key' }).signalForMint(MINT_SOL);
+    h.check('a refused key falls back to the keyless call', Boolean(rescued));
+    h.eq('the rescue took exactly one retry', refused.calls.length, 2);
+    h.check('the retry went out keyless', !(refused.calls[1].opts.headers || {}).Authorization);
+  }
+
+  // ---- absence and failure are both just absence --------------------------------
+  {
+    t = T0;
+    const lane = gpLaneWith(gpFetch(GP_REPORTS));
+    const none = await lane.signalForMint('NoReportMint111111111111111111111111111111');
+    h.eq('a mint GoPlus has no data for gets no signal', none, null);
+    h.eq('an answered absence still counts as the lane answering', lane.health().goplus.ok, true);
+
+    const badCode = createGoPlusLane({
+      fetchImpl: async () => okJson({ code: 2022, message: 'The main chain is not supported' }),
+      now, mintIndex: indexOf(INDEX),
+    });
+    h.eq('a non-OK code is no signal', await badCode.signalForMint(MINT_SOL), null);
+    h.eq('…and health records it as a failure', badCode.health().goplus.ok, false);
+
+    const down = gpLaneWith(async () => { throw new Error('goplus down'); });
+    h.eq('lane down with nothing cached → no signal', await down.signalForMint(MINT_SOL), null);
+    h.eq('health keeps the GoPlus lane on', down.health().goplus.on, true);
+    h.eq('health says the last GoPlus call failed', down.health().goplus.ok, false);
+  }
+
+  // ---- annotate: verified mints only, its own field, its own budget -------------
+  {
+    t = T0;
+    const fetchImpl = gpFetch(GP_REPORTS);
+    const lane = gpLaneWith(fetchImpl);
+    const rows = [{ ...CG_SOL }, { ...JUP_BONK }, { ...UNKNOWN, security: { source: 'goplus', flags: [] } }];
+    await lane.annotate(rows);
+    h.check('the clean token still earns a signal', Boolean(rows[0].security));
+    h.eq('the clean signal carries no flags', rows[0].security.flags.length, 0);
+    h.eq('the flagged token wears its mint flag', rows[1].security.flags[0].level, 'danger');
+    h.check('the unknown row carries no signal', !('security' in rows[2]));
+    h.check('a stale signal from an earlier pass is removed, not left behind', rows[2].security === undefined);
+    h.check('GoPlus was never asked about the namesake mint', fetchImpl.calls.every((c) => !c.url.includes(MINT_FAKE_BTC)));
+
+    const cappedFetch = gpFetch(GP_REPORTS);
+    const capped = gpLaneWith(cappedFetch, { maxLookups: 1 });
+    const rows2 = [{ ...CG_SOL }, { ...JUP_BONK }];
+    await capped.annotate(rows2);
+    h.eq('the cap holds fresh GoPlus lookups per pass to the budget', cappedFetch.calls.length, 1);
+    h.check('the row past the cap simply waits for a later pass', !('security' in rows2[1]));
+  }
+
+  // ---- over HTTP: signals ride /api/markets; health names both lanes -------------
+  {
+    t = T0;
+    const fetchImpl = gpFetch(GP_REPORTS);
+    const safety = createGoPlusLane({ fetchImpl, now, mintIndex: indexOf(INDEX) });
+    const app = buildApp({ now, marketKind: 'fixture', dataFile: null, safety });
+    app.market.setCoin('solana', { symbol: 'sol', name: 'Solana', price: 100, change24h: 1, spark: waveSpark() });
+    const server = createServer(app);
+    await new Promise((r) => server.listen(0, r));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const markets = await (await fetch(base + '/api/markets')).json();
+    const sol = markets.markets.find((m) => m.id === 'solana');
+    h.check('the markets payload carries the GoPlus signal on the verified-mint row', Boolean(sol.security));
+    h.eq('the payload signal names its source', sol.security && sol.security.source, 'goplus');
+    const health = await (await fetch(base + '/api/health')).json();
+    h.eq('health reports the GoPlus lane on', health.sources.goplus.on, true);
+    h.eq('health reports the GoPlus lane healthy after serving', health.sources.goplus.ok, true);
+    await new Promise((r) => server.close(r));
+  }
+
+  // ---- the default build composes BOTH safety voices ------------------------------
+  {
+    const app = buildApp({ now, marketKind: 'fixture', dataFile: null });
+    const server = createServer(app);
+    await new Promise((r) => server.listen(0, r));
+    try {
+      const health = await (await fetch(`http://127.0.0.1:${server.address().port}/api/health`)).json();
+      h.check('default health names the RugCheck lane', Boolean(health.sources.rugcheck && health.sources.rugcheck.on === true));
+      h.check('default health names the GoPlus lane beside it', Boolean(health.sources.goplus && health.sources.goplus.on === true));
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
   }
 
   return h.done();
