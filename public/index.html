@@ -384,17 +384,35 @@
      right wall, five gold-framed portraits on the far right wall,
      and the long board table in the middle with board chairs
      along each side, the chairman's taller brass-trimmed seat at
-     its head, and a gavel and minutes book on the table. Two
-     working spots, one submenu each: the table opens TradINTime
-     and the map opens the road to Level 14. The honors board,
-     the mirror and the portraits are scenery — the Store of the
-     Year honors moved down to the prize case on ThE fLOoR, with
-     the sToOrWaRs sword and shield. */
+     its head, and a gavel and minutes book on the table. Three
+     working spots: the table opens TradINTime, the map opens the
+     road to Level 14, and the mirror is a door — the one way
+     through to AnOn's office, the overlook above ThE fLOoR (the
+     office is not a room of the store; it hangs off this room,
+     through its mirror). The honors board and the portraits are
+     scenery — the Store of the Year honors moved down to the
+     prize case on ThE fLOoR, with the sToOrWaRs sword and
+     shield. */
   .boardroom-room{background:linear-gradient(to bottom,#3d2416 0 72%,#12262a 72% 100%)}
   .boardroom-stage{
     width:min(100vw,330vh);width:min(100vw,330dvh);
     height:min(30.31vw,100vh);height:min(30.31vw,100dvh);
     aspect-ratio:2640/800;
+    max-height:100vh;max-height:100dvh;
+  }
+  /* ============ AnOn's office (through the mirror) ============ */
+  /* Not a room of the store — the overlook above ThE fLOoR,
+     reached only through the two-way mirror in BoReD WoOrS,
+     which is its one door. Presented like the rooms: one full
+     plate (2688 × 864) on a stage, letterboxed by a backdrop
+     sampled from the plate — dark walls above, the glass floor
+     below. It carries no spots but the way back: its job is the
+     overlook, and nothing is bolted onto it. */
+  .office-room{background:linear-gradient(to bottom,#241d20 0 68%,#3a373d 68% 100%)}
+  .office-stage{
+    width:min(100vw,311.11vh);width:min(100vw,311.11dvh);
+    height:min(32.14vw,100vh);height:min(32.14vw,100dvh);
+    aspect-ratio:2688/864;
     max-height:100vh;max-height:100dvh;
   }
   /* ============ WALKING THE PLATES (narrow phones) ============ */
@@ -438,6 +456,7 @@
     .backroom-stage{width:calc(62vw * 3.3148);height:62vw}
     .basement-stage{width:calc(62vw * 3.3);height:62vw}
     .boardroom-stage{width:calc(62vw * 3.3);height:62vw}
+    .office-stage{width:calc(62vw * 3.1111);height:62vw}
   }
   /* ============ INFO PANEL (tabs over ThE fLOoR) ============ */
   .panel-backdrop{
@@ -1912,20 +1931,24 @@
        was rebuilt natively with the store's neon turned up: cyan
        and teal neon strips run the ceiling and walls over the
        walnut and brass. The orange door painted at the far left
-       is the way back down. Two working spots, one submenu
-       each: the long
+       is the way back down. Three working spots: the long
        board table in the middle — board chairs along each side,
        the chairman's taller brass-trimmed seat at its head, a
        gavel and minutes book on the top — opens TradINTime; and
        the big framed expansion map of ThE bOtTuM on the right
-       wall opens the road to Level 14. The honors board on the
-       left wall (gold trophy, rows of plaques) is scenery —
-       the Store of the Year honors moved down to the sToOrWaRs
-       panel at the prize case on ThE fLOoR. The large two-way mirror
-       in the center of the back wall — dark glass in a cyan neon
-       frame, the dim floor visible through it from the board's
-       side — and the five gold-framed portraits on the far right
-       wall are scenery, painted in, not clickable. -->
+       wall opens the road to Level 14; and the large two-way
+       mirror in the center of the back wall — dark glass in a
+       cyan neon frame, the dim floor visible through it from
+       the board's side — is a door: the one way through to
+       AnOn's office, the overlook above ThE fLOoR. The office
+       is not a seventh room — the room set still closes with
+       this room — it hangs off BoReD WoOrS through its mirror,
+       and the mirror is its only entrance. The honors board on
+       the left wall (gold trophy, rows of plaques) and the five
+       gold-framed portraits on the far right wall are scenery,
+       painted in, not clickable — the Store of the Year honors
+       moved down to the sToOrWaRs panel at the prize case on
+       ThE fLOoR. -->
   <main class="room boardroom-room" id="view-boardroom" hidden>
     <div class="pan-shell">
       <div class="pan-view" data-pan-center="0.46">
@@ -1945,6 +1968,20 @@
            it — is scenery only now, no submenu: the Store of the
            Year / War Points honors moved into the sToOrWaRs panel
            at the prize case on ThE fLOoR. -->
+      <!-- The two-way mirror in the center of the back wall — the
+           board watches ThE fLOoR through it, and it is also a
+           door: the one way into AnOn's office, the overlook
+           above ThE fLOoR. The office is not a room of the store
+           and has no other entrance; this mirror is its one
+           object. Grounded on the cast plate (boardroom v4,
+           measured 2026-12-14): the mirror's glowing frame spans
+           x ≈30–58.5%, y ≈16.5–64.5% — this spot takes in the
+           frame and the glass. It stands with the wall spots,
+           before the table in the page, so where its foot meets
+           the table's top edge the table keeps the tap. -->
+      <a class="hotspot" href="#office" style="left:30%;top:16.5%;width:28.5%;height:48%" aria-label="AnOn's Office — through the two-way mirror in BoReD WoOrS, the overlook above ThE fLOoR">
+        <span class="tip">AnOn's Office — through the mirror</span>
+      </a>
       <!-- The expansion map on the right wall — the big framed map
            of ThE bOtTuM island, its roads and store pins spreading
            across it. It opens the road to Level 14. Grounded on
@@ -1964,6 +2001,32 @@
       <button type="button" class="hotspot" data-open-tab="tit" style="left:20.5%;top:59%;width:71%;height:41%" aria-label="TradINTime — the board table in BoReD WoOrS, where the board meets">
         <span class="tip">TradINTime</span>
       </button>
+    </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ============ AnOn's OFFICE ============ -->
+  <!-- Not a room of the store — the overlook above ThE fLOoR,
+       reached only through the two-way mirror in BoReD WoOrS:
+       the mirror is its one door, and there is no other way in.
+       Presented like the rooms: one full plate on a stage. Its
+       job is the overlook, so the plate carries no submenus and
+       no systems — the only spot is the way back to BoReD WoOrS,
+       seated on the smoked-glass wall panel at the left, where
+       the room's own door stands. -->
+  <main class="room office-room" id="view-office" hidden>
+    <div class="pan-shell">
+      <div class="pan-view" data-pan-center="0.5">
+    <div class="room-stage office-stage">
+      <img src="assets/anon-office-plate.webp" alt="AnOn's office, above ThE fLOoR at MeMeMaRt — a dark room with a smoked-glass wall panel along the left wall, a desk in the middle dressed with a closed ledger, a plain mug and a stack of papers, a high-back chair behind it, and a floor of dark glass panels with the store glowing up through it from below, with AnOn standing on the glass in his black mask and hoodie, head bowed, looking down at the store beneath his feet." draggable="false">
+      <!-- The way back — the room's door, in the smoked-glass
+           wall panel at the left: the panel spans x ≈5–30%,
+           y ≈2–70% of the plate, and this spot takes in the
+           door's span of it. It is the office's only spot. -->
+      <a class="hotspot exit-spot" href="#boardroom" style="left:7%;top:5%;width:17%;height:62%" aria-label="Back to BoReD WoOrS — the way out of AnOn's office">
+        <span class="tip">← Back to BoReD WoOrS</span>
+      </a>
     </div>
       </div>
     </div>
@@ -2065,6 +2128,7 @@
     var backroom = document.getElementById('view-backroom');
     var basement = document.getElementById('view-basement');
     var boardroom = document.getElementById('view-boardroom');
+    var office = document.getElementById('view-office');
 
     /* The room the visitor is standing in. A door click sets it
        directly; the address-bar fragment is only ever a hint on
@@ -2078,14 +2142,17 @@
       var inBackroom = name === 'backroom';
       var inBasement = name === 'basement';
       var inBoardroom = name === 'boardroom';
-      outside.hidden = inLobby || inBathroom || inBackroom || inBasement || inBoardroom;
+      var inOffice = name === 'office';
+      outside.hidden = inLobby || inBathroom || inBackroom || inBasement || inBoardroom || inOffice;
       lobby.hidden = !inLobby;
       bathroom.hidden = !inBathroom;
       backroom.hidden = !inBackroom;
       basement.hidden = !inBasement;
       boardroom.hidden = !inBoardroom;
+      office.hidden = !inOffice;
       document.title = inBathroom ? 'ThE ShITtEr — MeMeMaRt'
         : inBoardroom ? 'BoReD WoOrS — MeMeMaRt'
+        : inOffice ? "AnOn's Office — MeMeMaRt"
         : inBasement ? 'MoMs BaCemINt — MeMeMaRt'
         : inBackroom ? 'ThE BaK INd — MeMeMaRt'
         : inLobby ? 'ThE fLOoR — MeMeMaRt'
@@ -2102,7 +2169,7 @@
     function viewFromHash(){
       var h = (window.location.hash || '').toLowerCase().replace(/[^a-z]/g, '');
       if (h === 'lobby' || h === 'bathroom' || h === 'backroom'
-        || h === 'basement' || h === 'boardroom' || h === 'outside') { return h; }
+        || h === 'basement' || h === 'boardroom' || h === 'office' || h === 'outside') { return h; }
       return null;
     }
     function show(){
@@ -2709,7 +2776,7 @@
        arriving on a shared link and of any hash change the frame
        itself makes. */
     var viewLinks = document.querySelectorAll(
-      'a[href="#lobby"],a[href="#outside"],a[href="#bathroom"],a[href="#backroom"],a[href="#basement"],a[href="#boardroom"]');
+      'a[href="#lobby"],a[href="#outside"],a[href="#bathroom"],a[href="#backroom"],a[href="#basement"],a[href="#boardroom"],a[href="#office"]');
     var v;
     for (v = 0; v < viewLinks.length; v++) {
       (function(link){
