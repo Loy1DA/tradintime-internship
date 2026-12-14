@@ -1358,7 +1358,61 @@
           <p>Fail the end grade and the road back runs through Tradaholics Anonymous — TA with UnCoL StIM, then a re-sit judged exactly the same way.</p>
           <p><button type="button" class="xlink" data-open-tab="ta">Tradaholics Anonymous — the meeting circle in MoMs BaCemINt →</button></p>
           <p>Expect questions like 'Why MeMeMaRt?' There are no right answers. Only honest ones.</p>
-          <p><strong>No applications on the books right now.</strong></p>
+          <div id="desk">
+            <div class="desk-head">
+              <h3 class="desk-title">INtuRnShIP — the working table</h3>
+              <div id="auth-box">
+                <span id="auth-status" class="muted">Not signed in</span>
+                <button id="connect-btn" type="button">Connect Phantom &amp; sign in</button>
+                <button id="privy-btn" type="button" class="hidden">Sign in with email</button>
+                <button id="logout-btn" type="button" class="hidden">Sign out</button>
+              </div>
+            </div>
+            <p class="muted intro">Paper trading only. RemBo watches how you trade — sizing, entries, exits,
+            revenge trades, profit-taking — and your notebook fills in as you go. Your end grade
+            decides: WuRkFoRsE, or TrAdAhOLiCs AnOnNoMuS and a re-sit. Nothing here is a recommendation;
+            the desk never tells you what to buy.</p>
+
+            <section id="privy-box" class="card hidden">
+              <h3>Email sign-in <span class="muted">(Privy — a Solana wallet is created for you)</span></h3>
+              <div class="row">
+                <label>Email <input id="privy-email" type="email" autocomplete="email"></label>
+                <button id="privy-send" type="button">Send code</button>
+              </div>
+              <div class="row hidden" id="privy-code-row">
+                <label>Code from email <input id="privy-code" inputmode="numeric" autocomplete="one-time-code"></label>
+                <button id="privy-login" type="button">Sign in</button>
+              </div>
+              <p class="muted">Privy emails you a one-time code. The desk server verifies
+              Privy's token and reads your wallet address from Privy itself — the
+              browser never gets to name its own address.</p>
+            </section>
+
+            <section id="account-panel" class="card hidden">
+              <h3>Internship</h3>
+              <div id="account-summary"></div>
+              <h4>Open positions</h4>
+              <div id="positions"></div>
+              <h4>Your wallet <span class="muted">(on-chain, read-only — the last 30 days)</span></h4>
+              <div id="wallet-panel"><p class="muted">Loading your wallet…</p></div>
+            </section>
+
+            <section class="card">
+              <h3>Markets</h3>
+              <div class="row">
+                <label>Search <input id="market-search" type="search" placeholder="token name or symbol"></label>
+                <span id="market-count" class="muted"></span>
+              </div>
+              <div id="markets" class="muted">Sign in to load the desk.</div>
+            </section>
+
+            <section id="notebook-panel" class="card hidden">
+              <h3>Notebook <span class="muted">(live — RemBo is watching)</span></h3>
+              <div id="notebook"></div>
+            </section>
+
+            <p><button type="button" class="xlink" data-open-tab="rembo">When the trading is done, the verdict waits at RemBo's Console — MoMs BaCemINt →</button></p>
+          </div>
         </section>
 
         <section class="tabpage" data-tabpage="wefund" hidden>
@@ -1605,62 +1659,24 @@
           <h3>The end grade</h3>
           <p>At the end of INtuRnShIP, RemBo scores five trading-habit inputs at 20 points each — 100 in total. Pass at 60, with no single input at zero, judged on the best of the first three cycles. Fail the grade and it's Tradaholics Anonymous with UnCoL StIM, then a re-sit judged exactly the same way. The full grade is written up in the HaNbOoK, on the kiosk beside the interview table.</p>
           <p><button type="button" class="xlink" data-open-tab="ta">Tradaholics Anonymous — the meeting circle, here in MoMs BaCemINt →</button></p>
-          <div id="desk">
+          <div id="verdict">
             <div class="desk-head">
-              <h3 class="desk-title">INtuRnShIP — the working console</h3>
-              <div id="auth-box">
-                <span id="auth-status" class="muted">Not signed in</span>
-                <button id="connect-btn" type="button">Connect Phantom &amp; sign in</button>
-                <button id="privy-btn" type="button" class="hidden">Sign in with email</button>
-                <button id="logout-btn" type="button" class="hidden">Sign out</button>
-              </div>
+              <h3 class="desk-title">INtuRnShIP — the verdict</h3>
             </div>
-            <p class="muted intro">Paper trading only. RemBo watches how you trade — sizing, entries, exits,
-            revenge trades, profit-taking — and your notebook fills in as you go. Your end grade
-            decides: WuRkFoRsE, or TrAdAhOLiCs AnOnNoMuS and a re-sit. Nothing here is a recommendation;
-            the desk never tells you what to buy.</p>
-
-            <section id="privy-box" class="card hidden">
-              <h3>Email sign-in <span class="muted">(Privy — a Solana wallet is created for you)</span></h3>
-              <div class="row">
-                <label>Email <input id="privy-email" type="email" autocomplete="email"></label>
-                <button id="privy-send" type="button">Send code</button>
-              </div>
-              <div class="row hidden" id="privy-code-row">
-                <label>Code from email <input id="privy-code" inputmode="numeric" autocomplete="one-time-code"></label>
-                <button id="privy-login" type="button">Sign in</button>
-              </div>
-              <p class="muted">Privy emails you a one-time code. The desk server verifies
-              Privy's token and reads your wallet address from Privy itself — the
-              browser never gets to name its own address.</p>
-            </section>
-
-            <section id="account-panel" class="card hidden">
-              <h3>Internship</h3>
-              <div id="account-summary"></div>
-              <h4>Open positions</h4>
-              <div id="positions"></div>
+            <div id="verdict-locked">
+              <p class="muted">The console reads the standing of the intern signed in at the
+              interview table on ThE fLOoR — sign in there, trade there, and come down
+              here when you're ready to face the grade.</p>
+              <p><button type="button" class="xlink" data-open-tab="interview">INtUrNvIeW — the interview table, ThE fLOoR →</button></p>
+            </div>
+            <section id="verdict-panel" class="card hidden">
+              <h3>Standing</h3>
+              <div id="standing"></div>
               <div class="row">
                 <button id="finalize-btn" type="button">Finalize internship (reveal grade)</button>
                 <button id="reenroll-btn" type="button" class="hidden">Re-sit (new attempt)</button>
               </div>
               <div id="grade-box"></div>
-              <h4>Your wallet <span class="muted">(on-chain, read-only — the last 30 days)</span></h4>
-              <div id="wallet-panel"><p class="muted">Loading your wallet…</p></div>
-            </section>
-
-            <section class="card">
-              <h3>Markets</h3>
-              <div class="row">
-                <label>Search <input id="market-search" type="search" placeholder="token name or symbol"></label>
-                <span id="market-count" class="muted"></span>
-              </div>
-              <div id="markets" class="muted">Sign in to load the desk.</div>
-            </section>
-
-            <section id="notebook-panel" class="card hidden">
-              <h3>Notebook <span class="muted">(live — RemBo is watching)</span></h3>
-              <div id="notebook"></div>
             </section>
           </div>
         </section>

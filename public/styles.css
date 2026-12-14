@@ -1,7 +1,10 @@
-/* INtuRnShIP desk — the working console inside RemBo's Console panel
-   in MoMs BaCemINt. Every rule here is scoped to the desk (#desk),
-   the trade ticket (#trade-modal), or the entry's About opener
-   (.about-link), and every treatment is the store site's own:
+/* INtuRnShIP desk — one system, two stations (ruled 2026-12-13):
+   the working table (#desk) inside the INtUrNvIeW panel on ThE fLOoR,
+   and the verdict station (#verdict) inside RemBo's Console panel in
+   MoMs BaCemINt. Every rule here is scoped to the desk (#desk), the
+   verdict station (#verdict), the trade ticket (#trade-modal), or
+   the entry's About opener (.about-link), and every treatment is the
+   store site's own:
    - cards are the panel's splitboxes (#fff8e2, 2px ink-ish border)
    - tables are the register's ledger (same box, ledger header row)
    - buttons are the panel's ink pills (cf. .panel-close / .xlink)
@@ -22,45 +25,57 @@
 .about-link:hover,.about-link:focus-visible{color:#ffd9a0;outline:none}
 
 /* ---------- desk frame ---------- */
-#desk{margin-top:1rem}
-#desk .hidden{display:none !important}
-#desk .desk-head{
+#desk,#verdict{margin-top:1rem}
+#desk .hidden,#verdict .hidden{display:none !important}
+#desk .desk-head,#verdict .desk-head{
   display:flex;justify-content:space-between;align-items:center;
   flex-wrap:wrap;gap:.5rem .8rem;
   border-bottom:2px solid rgba(20,16,12,.25);padding-bottom:.6rem;
 }
-#desk .desk-title{margin-top:0}
+#desk .desk-title,#verdict .desk-title{margin-top:0}
 #auth-box{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
 #desk .intro{max-width:70ch}
 
 /* ---------- splitbox cards ---------- */
-#desk .card{
+#desk .card,#verdict .card{
   margin-top:.85rem;background:#fff8e2;
   border:2px solid rgba(20,16,12,.55);border-radius:10px;
   padding:.7rem .95rem;line-height:1.55;font-weight:600;
 }
-#desk .card h3{margin-top:.1rem}
-#desk .card h4{margin-top:.9rem;font-size:.98rem;font-weight:900}
+#desk .card h3,#verdict .card h3{margin-top:.1rem}
+#desk .card h4,#verdict .card h4{margin-top:.9rem;font-size:.98rem;font-weight:900}
 
 /* ---------- text tones on cream ---------- */
-#desk .muted{color:var(--muted)}
-#desk .pos{color:#0d7a3f;font-weight:800}
-#desk .neg{color:#b02a1e;font-weight:800}
-#desk .flag{color:#b95a00;font-size:.92rem;margin:.2rem 0;font-weight:700}
-#desk .note{color:#0d7a3f;font-size:.92rem;margin:.2rem 0;font-weight:700}
+#desk .muted,#verdict .muted{color:var(--muted)}
+#desk .pos,#verdict .pos{color:#0d7a3f;font-weight:800}
+#desk .neg,#verdict .neg{color:#b02a1e;font-weight:800}
+#desk .flag,#verdict .flag{color:#b95a00;font-size:.92rem;margin:.2rem 0;font-weight:700}
+#desk .note,#verdict .note{color:#0d7a3f;font-size:.92rem;margin:.2rem 0;font-weight:700}
 
 /* ---------- ink-pill buttons ---------- */
-#desk button,#trade-modal button{
+#desk button,#verdict button,#trade-modal button{
   background:var(--ink);color:var(--paper);
   border:2px solid var(--ink);border-radius:999px;
   padding:.38rem .9rem;font:inherit;font-size:.9rem;font-weight:800;
   cursor:pointer;
 }
-#desk button:hover,#trade-modal button:hover,
-#desk button:focus-visible,#trade-modal button:focus-visible{
+#desk button:hover,#verdict button:hover,#trade-modal button:hover,
+#desk button:focus-visible,#verdict button:focus-visible,#trade-modal button:focus-visible{
   background:#2a211a;outline:none;
 }
 #desk td button{padding:.22rem .7rem;font-size:.82rem}
+
+/* Cross-links inside the stations keep the site's own .xlink pill —
+   cream with an ink border, never the ink action pill. */
+#desk .xlink,#verdict .xlink{
+  background:#fff8e2;color:var(--ink);
+  border:2px solid rgba(20,16,12,.55);
+  font-size:.8rem;padding:.38rem .72rem;
+}
+#desk .xlink:hover,#verdict .xlink:hover,
+#desk .xlink:focus-visible,#verdict .xlink:focus-visible{
+  background:#fff8e2;outline:3px solid rgba(20,16,12,.35);outline-offset:1px;
+}
 
 /* ---------- inputs ---------- */
 #desk input,#trade-modal input{
@@ -89,7 +104,7 @@
 #desk #markets{color:var(--ink);overflow-x:auto}
 #desk #markets table{margin-top:.4rem}
 #desk #markets th,#desk #markets td{padding:.45rem .5rem}
-#desk .row{display:flex;gap:.5rem;margin-top:.6rem;flex-wrap:wrap;align-items:center}
+#desk .row,#verdict .row{display:flex;gap:.5rem;margin-top:.6rem;flex-wrap:wrap;align-items:center}
 
 /* ---------- the notebook: a console screen ---------- */
 #notebook{

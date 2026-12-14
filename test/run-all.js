@@ -10,6 +10,7 @@ const suites = [
   require('./wallet-data.test'),
   require('./safety.test'),
   require('./trade-modal.test'),
+  require('./stations.test'),
 ];
 
 (async () => {
