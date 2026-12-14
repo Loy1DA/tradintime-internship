@@ -93,10 +93,11 @@
     display:block;width:100%;height:100%;object-fit:fill;
     user-select:none;-webkit-user-drag:none;
   }
-  /* The front door — the glass double doors sit at the same spot in
-     both plates (grounded on the current art: day x 44.7–53.0%,
-     y 59.1–88.2%; night x 45.2–53.2%, y 59.3–88.4%), padded on every
-     side so the whole doorway is an easy target. KeEpA stands just
+  /* The front door — this base seating is grounded on the night
+     plate (the doors span x 45.2–53.2%, y 59.3–88.4%), padded on
+     every side so the whole doorway is an easy target; the cast
+     day plate's doors sit a touch to the left and carry their own
+     seating in the .outside.day rule below. KeEpA stands just
      right of the doors in both plates, keeping the FUD out. The
      z-index keeps the doorway above the plate image at every size,
      so nothing in the stage can sit on top of the click. */
@@ -108,6 +109,11 @@
     outline:none;
     -webkit-tap-highlight-color:transparent;
   }
+  /* The cast day plate's doorway — the doors moved a touch left
+     (x 43.6–51.5%, y 58.7–87.2%) and KeEpA stands closer in on
+     that plate (his left edge ~51.3%), so the day seating pulls
+     the right edge in to the door frame instead of over him. */
+  .outside.day .door{left:42.8%;top:54.1%;width:8.8%;height:36.4%}
   /* The doorway is the ONE way in, so it never sits invisible:
      at rest it already carries a warm outline and a soft pulsing
      glow, plus its "Step inside" label chip at the foot of the
@@ -153,14 +159,15 @@
      every other spot — on narrow phones the plate pans instead
      of cropping (see the pan block below), so the coordinates
      never need remapping. */
-  .sign-spot-out{left:33.5%;top:20.8%;width:32%;height:19.8%}
+  .sign-spot-out{left:32.5%;top:20.3%;width:32.9%;height:20.3%}
   /* The kitchen order window on the annex wall — What's Cooking's
      one home: the ORDER UP neon sign, the open serving hatch under
      it and the little menu board beside it. Grounded on both
-     edited exterior plates (the assembly sits at the same spot,
-     day and night): x 18.3–30.6%, y 51.5–81.0%, padded a touch on
-     every side. */
-  .order-spot-out{left:17.9%;top:50.6%;width:13.2%;height:31.3%}
+     exterior plates: the night assembly spans x 18.3–30.6%,
+     y 51.5–81.0%; on the adopted cast day plate the assembly
+     spans x 18.7–31.1%, y 53.2–74.9% over the ICE chest — the
+     spot covers both, padded a touch on every side. */
+  .order-spot-out{left:17.9%;top:50.6%;width:13.6%;height:31.3%}
   /* The HeLp WaNtEd sign — the paper sign taped in the storefront's
      left window, the interview's exterior door: it opens the same
      INtUrNvIeW panel as the orange table inside. Grounded on both
@@ -176,8 +183,9 @@
      screens differ by a hair, so the readout carries a night
      seating (the default) and a day seating under .day, each
      measured inside its own plate's screen (night screen
-     x 73.9–84.7%, y 44.0–51.3%; day screen x 73.9–84.1%,
-     y 45.2–51.6%): label line on top, the ticking digits under
+     x 73.9–84.7%, y 44.0–51.3%; day screen x 73.7–83.4%,
+     y 45.7–51.9%, re-measured on the adopted cast day plate):
+     label line on top, the ticking digits under
      it, amber LED like a price board's bigger brother, the label
      in the Ma green. It is a display, not a control — no tap. */
   .canopy-count{
@@ -186,7 +194,7 @@
     display:flex;flex-direction:column;align-items:center;justify-content:center;
     pointer-events:none;user-select:none;
   }
-  .outside.day .canopy-count{left:74.1%;top:45.5%;width:9.6%}
+  .outside.day .canopy-count{left:73.9%;top:45.9%;width:9.1%}
   .canopy-count .cc-label{
     color:var(--green);
     font-size:.4vw;font-size:.4cqw;
@@ -812,9 +820,9 @@
         <img id="storePlate" src="assets/store-exterior-night.webp" alt="MeMeMaRt — the purple store with its neon sign lit, the kitchen annex on the left with its ORDER UP walk-up order window open over the ICE chest, a HeLp WaNtEd sign taped in the left storefront window, gas pumps under a canopy on the right with a countdown display board on the canopy's fascia counting down to Paper Cycle 1, the beach and the city across the water. KeEpA stands by the front door, keeping the FUD out." draggable="false">
         <!-- The Paper Cycle 1 countdown — a live readout seated on
              the blank display board painted onto the front fascia
-             of the pump canopy (both exterior plates carry the
-             board at the same spot; its seating lives in the
-             .canopy-count rules above, night and day). The script
+             of the pump canopy (each plate carries the board; its
+             seating lives in the .canopy-count rules above, night
+             and day). The script
              ticks the digits every second toward Monday, January 4,
              2027 — Paper Cycle 1 — in the visitor's own timezone.
              A display, not a spot: it opens nothing. -->
@@ -824,23 +832,25 @@
         </div>
         <!-- The big sign over the front doors — the brand panel: what
              the name means, answered before you ever walk in. Grounded
-             on both exterior plates (the sign sits at the same spot,
-             day and night): the letters span x 33.9–65.1%, y 21.6–40.1%,
-             padded a touch on every side. The spot rides the
-             plate's own coordinates at every size — on narrow
-             phones the plate pans sideways, it never crops. -->
+             on both exterior plates: on the night plate the letters
+             span x 33.9–65.1%, y 21.6–40.1%; on the adopted cast day
+             plate they span x 32.9–64.5%, y 21.1–39.6% — the spot
+             covers both, padded a touch on every side. The spot
+             rides the plate's own coordinates at every size — on
+             narrow phones the plate pans sideways, it never crops. -->
         <button type="button" class="hotspot sign-spot-out" data-open-tab="brand" aria-label="The MeMeMaRt sign — what the name means">
           <span class="tip">What is MeMeMaRt?</span>
         </button>
         <!-- The kitchen order window on the annex wall — What's
              Cooking's ONE home: the ORDER UP neon sign over an open
-             serving hatch, with a small menu board beside it,
-             painted onto both exterior plates at the same spot
-             (day x 19.6–30.6%, y 52.9–79.3%; night x 18.3–30.5%,
-             y 51.5–81.0%). Its position lives in the .order-spot-out
-             class above, in plate coordinates at every size — on
-             narrow phones the annex is a short pan to the left and
-             the spot pans with the plate, like every other spot. -->
+             serving hatch, with a small menu board beside it
+             (on the adopted cast day plate the assembly spans
+             x 18.7–31.1%, y 53.2–74.9%, with ShEfF at the hatch;
+             on the night plate x 18.3–30.5%, y 51.5–81.0%). Its
+             position lives in the .order-spot-out class above, in
+             plate coordinates at every size — on narrow phones the
+             annex is a short pan to the left and the spot pans
+             with the plate, like every other spot. -->
         <button type="button" class="hotspot order-spot-out" data-open-tab="orderup" aria-label="What's Cooking — the Order Up walk-up window on the kitchen annex, ShEfF's preview of the early narrative">
           <span class="tip">What's Cooking</span>
         </button>
@@ -1988,6 +1998,7 @@
     var plate = document.getElementById('storePlate');
     if (isDay) {
       plate.src = 'assets/store-exterior-day.webp';
+      plate.alt = 'MeMeMaRt in daylight — the purple store under a smiling sun, its neon sign lit, the kitchen annex on the left with ShEfF leaning out of the ORDER UP walk-up order window over the ICE chest, GoEsT, PhINs and RuINs — the GrIfToOrS — failing to hide behind the green dumpster beside the annex, a HeLp WaNtEd sign taped in the left storefront window, KeEpA standing by the front door keeping the FUD out, gas pumps under a canopy on the right with a countdown display board on the canopy\'s fascia counting down to Paper Cycle 1, and BaNkS standing alone at the far right with his black swan NuKi at his heel, the beach and the city across the water.';
       document.getElementById('view-outside').classList.add('day');
     }
 
