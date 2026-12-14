@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>INtuRnShIP — RemBo's Desk</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header>
+  <h1>INtuRnShIP <span class="muted">— RemBo's desk</span></h1>
+  <div id="auth-box">
+    <span id="auth-status" class="muted">Not signed in</span>
+    <button id="connect-btn">Connect Phantom &amp; sign in</button>
+    <button id="privy-btn" class="hidden">Sign in with email</button>
+    <button id="logout-btn" class="hidden">Sign out</button>
+  </div>
+</header>
+
+<p class="muted intro">Paper trading only. RemBo watches how you trade — sizing, entries, exits,
+revenge trades, profit-taking — and your notebook fills in as you go. Your end grade
+decides: WuRkFoRsE, or TrAdAhOLiCs AnOnNoMuS and a re-sit. Nothing here is a recommendation;
+the desk never tells you what to buy.</p>
+
+<main>
+  <section id="privy-box" class="card hidden">
+    <h2>Email sign-in <span class="muted">(Privy — a Solana wallet is created for you)</span></h2>
+    <div class="row">
+      <label>Email <input id="privy-email" type="email" autocomplete="email"></label>
+      <button id="privy-send">Send code</button>
+    </div>
+    <div class="row hidden" id="privy-code-row">
+      <label>Code from email <input id="privy-code" inputmode="numeric" autocomplete="one-time-code"></label>
+      <button id="privy-login">Sign in</button>
+    </div>
+    <p class="muted">Privy emails you a one-time code. The desk server verifies
+    Privy's token and reads your wallet address from Privy itself — the
+    browser never gets to name its own address.</p>
+  </section>
+
+  <section id="account-panel" class="card hidden">
+    <h2>Internship</h2>
+    <div id="account-summary"></div>
+    <h3>Open positions</h3>
+    <div id="positions"></div>
+    <div class="row">
+      <button id="finalize-btn">Finalize internship (reveal grade)</button>
+      <button id="reenroll-btn" class="hidden">Re-sit (new attempt)</button>
+    </div>
+    <div id="grade-box"></div>
+    <h3>Your wallet <span class="muted">(on-chain, read-only — the last 30 days)</span></h3>
+    <div id="wallet-panel"><p class="muted">Loading your wallet…</p></div>
+  </section>
+
+  <section class="card">
+    <h2>Markets</h2>
+    <div class="row">
+      <label>Search <input id="market-search" type="search" placeholder="token name or symbol"></label>
+      <span id="market-count" class="muted"></span>
+    </div>
+    <div id="markets" class="muted">Sign in to load the desk.</div>
+  </section>
+
+  <section id="notebook-panel" class="card hidden">
+    <h2>Notebook <span class="muted">(live — RemBo is watching)</span></h2>
+    <div id="notebook"></div>
+  </section>
+</main>
+
+<div id="trade-modal" class="modal hidden">
+  <div class="modal-box">
+    <h3 id="tm-title">Trade</h3>
+    <label>Size (paper $) <input id="tm-size" type="number" min="1" step="any"></label>
+    <label>Target % (gain) <input id="tm-target" type="number" min="0" step="any" placeholder="e.g. 20"></label>
+    <label>Stop % (loss) <input id="tm-stop" type="number" min="0" step="any" placeholder="e.g. 10"></label>
+    <p class="muted">Target and stop are set <em>before</em> entry — that's the plan your grade reads.</p>
+    <div id="tm-risk"></div>
+    <div id="tm-findings"></div>
+    <div class="row">
+      <button id="tm-confirm">Confirm</button>
+      <button id="tm-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

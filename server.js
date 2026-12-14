@@ -1,0 +1,289 @@
+'use strict';
+/**
+ * TradINTime INtuRnShIP — Milestone 1 server.
+ *
+ * Zero-dependency Node, a single static
+ * desk in ./public, JSON API under /api. Everything stateful is
+ * server-side (see lib/store.js): accounts, paper balances, positions,
+ * and the append-only trade records with their frozen snapshots.
+ *
+ * Sign-in is wallet ownership proof: Phantom sign-message, and Privy
+ * email sign-in behind lib/wallet/providers.js (Eric created the Privy
+ * app on 2026-12-07; its app id is public and baked in below as the
+ * default). Both end at the same thing: a proven Solana address.
+ *
+ * Run:  node server.js        (or: npm start)
+ * Env:  PORT (default 3100)
+ *       MARKET_DATA=fixture   → scriptable in-memory market (dev/tests)
+ *       MARKET_DATA=coingecko → the single CoinGecko lane alone
+ *       PRICE_PROVIDERS       → price chain order/membership (default
+ *                               jupiter,pyth,dexscreener,coingecko)
+ *       JUPITER_API_KEY       → optional; Jupiter runs keyless without it
+ *       WALLET_PROVIDERS=phantom
+ *       PRIVY_APP_ID          → overrides the baked-in Privy app id;
+ *                               set EMPTY to disable Privy entirely
+ *       PRIVY_APP_SECRET      → Eric sets this at deploy time (or in
+ *                               ./.env); never in code, never in chat.
+ *                               Without it, Privy sign-in fails closed.
+ *       INTERNSHIP_DATA_FILE  → state file path (default ./data/state.json)
+ *       HELIUS_API_KEY        → the wallet lane's primary RPC + DAS
+ *       QUICKNODE_RPC_URL     → second RPC lane (the URL carries the key)
+ *       ALCHEMY_API_KEY       → alternate second RPC lane
+ *       SOLANA_RPC_URL        → overrides the public RPC endpoint
+ *                               (every wallet-lane var is optional:
+ *                               with none set, reads run on the
+ *                               Solana public RPC alone)
+ *       RUGCHECK_API_KEY      → optional; the RugCheck badge lane runs
+ *                               on the keyless public endpoint without
+ *                               it (the key raises its limits)
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { URL } = require('url');
+
+(function loadEnv() {
+  const envPath = path.join(__dirname, '.env');
+  if (!fs.existsSync(envPath)) return;
+  for (const line of fs.readFileSync(envPath, 'utf8').split('\n')) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/i);
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
+})();
+
+const { AppError, HTTP_STATUS } = require('./lib/errors');
+const { createProofStore } = require('./lib/wallet/proof');
+const { createWalletProviders } = require('./lib/wallet/providers');
+const { createWalletData } = require('./lib/wallet/helius');
+const { createRugCheckLane } = require('./lib/safety/rugcheck');
+const { createStore } = require('./lib/store');
+const { createMarketData } = require('./lib/marketdata');
+const { createDesk } = require('./lib/desk');
+const { createInternship } = require('./lib/internship');
+
+const COOKIE = 'internship_proof';
+
+/**
+ * Eric's Privy app ("TradINTime INtuRnShIP", created 2026-12-07). The
+ * app id is a PUBLIC client identifier — safe in code, safe on the desk
+ * page. The app secret is the opposite: it is never here, only in the
+ * PRIVY_APP_SECRET env var Eric sets himself.
+ */
+const DEFAULT_PRIVY_APP_ID = 'cmxdokc0100980gld9ueyt2jd';
+
+function resolvePrivyConfig(override) {
+  if (override) return { appSecret: null, fetchImpl: null, ...override };
+  const appId = process.env.PRIVY_APP_ID === undefined
+    ? DEFAULT_PRIVY_APP_ID
+    : process.env.PRIVY_APP_ID.trim();
+  return {
+    appId: appId || null,
+    appSecret: process.env.PRIVY_APP_SECRET || null,
+    fetchImpl: null,
+  };
+}
+
+/**
+ * Wallet-data lane config (Workstream B, step 2): every var is
+ * optional. Keys arrive ONLY from the environment — never in code,
+ * never in chat — and with none of them set the lane reads from the
+ * Solana public RPC alone.
+ */
+function resolveWalletDataConfig(override) {
+  if (override) return { fetchImpl: null, ...override };
+  return {
+    heliusApiKey: process.env.HELIUS_API_KEY || null,
+    quicknodeUrl: process.env.QUICKNODE_RPC_URL || null,
+    alchemyApiKey: process.env.ALCHEMY_API_KEY || null,
+    rpcUrl: process.env.SOLANA_RPC_URL || null,
+    fetchImpl: null,
+  };
+}
+
+function buildApp({
+  now = () => Date.now(),
+  marketKind = null,
+  dataFile = process.env.INTERNSHIP_DATA_FILE || path.join(__dirname, 'data', 'state.json'),
+  walletProviders = (process.env.WALLET_PROVIDERS || 'phantom').split(',').map((s) => s.trim()).filter(Boolean),
+  privy = null,
+  walletData = null,
+  safety = null,
+} = {}) {
+  const proofs = createProofStore({ now });
+  const providers = createWalletProviders({ proofStore: proofs, enabled: walletProviders, privy: resolvePrivyConfig(privy), now });
+  const store = createStore({ file: dataFile, now });
+  const market = createMarketData({ kind: marketKind || undefined, now });
+  const desk = createDesk({ store, market, now });
+  const internship = createInternship({ store, desk, now });
+  const wallet = createWalletData({ ...resolveWalletDataConfig(walletData), now });
+  const safetyLane = safety || createRugCheckLane({ now });
+  return { proofs, providers, store, market, desk, internship, wallet, safety: safetyLane };
+}
+
+function readCookie(req, name) {
+  const raw = req.headers.cookie || '';
+  for (const part of raw.split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return null;
+}
+
+function readJson(req, limit = 16384) {
+  return new Promise((resolve, reject) => {
+    const ct = String(req.headers['content-type'] || '');
+    if (!ct.startsWith('application/json')) { reject(new AppError('BAD_REQUEST', 'JSON body required')); return; }
+    let size = 0; const chunks = [];
+    req.on('data', (c) => { size += c.length; if (size > limit) { reject(new AppError('BAD_REQUEST', 'body too large')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { reject(new AppError('BAD_REQUEST', 'invalid JSON')); } });
+    req.on('error', () => reject(new AppError('BAD_REQUEST')));
+  });
+}
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
+};
+const PUBLIC_DIR = path.join(__dirname, 'public');
+
+function createServer(app) {
+  const send = (res, status, body, headers = {}) => {
+    res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers });
+    res.end(JSON.stringify(body));
+  };
+  const fail = (res, err) => {
+    if (!(err instanceof AppError)) { console.error(err); err = new AppError('UPSTREAM_ERROR', 'internal error'); }
+    send(res, HTTP_STATUS[err.code] || 500, { error: err.toJSON() });
+  };
+  const cookieFor = (req, value, maxAge) => {
+    const https = req.headers['x-forwarded-proto'] === 'https' || Boolean(req.socket && req.socket.encrypted);
+    const host = String(req.headers.host || '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase();
+    const local = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+    const secure = https || !local ? '; Secure' : '';
+    return `${COOKIE}=${value}; HttpOnly; SameSite=Strict; Path=/api; Max-Age=${maxAge}${secure}`;
+  };
+  const gate = (req, res) => {
+    try { return app.proofs.check(readCookie(req, COOKIE)); }
+    catch (err) { fail(res, err); return null; }
+  };
+
+  return http.createServer(async (req, res) => {
+    const url = new URL(req.url, `http://${req.headers.host}`);
+    const p = url.pathname;
+    try {
+      if (p === '/api/health') {
+        return send(res, 200, {
+          ok: true, market: app.market.kind, providers: app.providers.list(), privyAppId: app.providers.privyAppId(),
+          sources: {
+            ...(typeof app.market.health === 'function' ? app.market.health() : {}),
+            ...(app.wallet && typeof app.wallet.health === 'function' ? app.wallet.health() : {}),
+            ...(app.safety && typeof app.safety.health === 'function' ? app.safety.health() : {}),
+          },
+        });
+      }
+      if (p === '/api/auth/challenge' && req.method === 'POST') {
+        const body = await readJson(req);
+        const provider = app.providers.get(body.provider || 'phantom');
+        const domain = String(req.headers.host || 'localhost');
+        return send(res, 200, provider.begin({ address: body.address, domain }));
+      }
+      if (p === '/api/auth/verify' && req.method === 'POST') {
+        const body = await readJson(req);
+        const provider = app.providers.get(body.provider || 'phantom');
+        const r = await provider.finish({ address: body.address, message: body.message, signature: body.signature, accessToken: body.accessToken, previousToken: readCookie(req, COOKIE) });
+        app.store.accountFor(r.address); // first sign-in opens the internship account
+        return send(res, 200, { address: r.address, expiresAt: r.expiresAt }, { 'set-cookie': cookieFor(req, r.token, 24 * 60 * 60) });
+      }
+      if (p === '/api/auth/session' && req.method === 'GET') {
+        const s = app.proofs.session(readCookie(req, COOKIE));
+        return send(res, 200, s ? { proven: true, address: s.address, expiresAt: s.expiresAt } : { proven: false });
+      }
+      if (p === '/api/auth/logout' && req.method === 'POST') {
+        app.proofs.revoke(readCookie(req, COOKIE));
+        return send(res, 200, { ok: true }, { 'set-cookie': cookieFor(req, '', 0) });
+      }
+      if (p === '/api/markets' && req.method === 'GET') {
+        const payload = await app.market.getMarkets();
+        // RugCheck badges ride the rows they describe (spec B3). The
+        // lane annotates best-effort and never throws: an outage
+        // means the payload simply carries no badges — prices,
+        // trading and grading are never downstream of a badge.
+        if (!payload.stubbed && app.safety) {
+          try { await app.safety.annotate(payload.markets); } catch { /* badges are decoration */ }
+        }
+        return send(res, 200, payload);
+      }
+
+      // ---- everything below is proof-gated: the address comes from the proof ----
+      if (p === '/api/account' && req.method === 'GET') {
+        const address = gate(req, res); if (!address) return;
+        await app.desk.observeOwnPositions(address);
+        return send(res, 200, app.internship.state(address));
+      }
+      if (p === '/api/wallet/overview' && req.method === 'GET') {
+        // The address comes from the proof, never from the request —
+        // there is no parameter that names a wallet here, so a session
+        // can only ever read its own wallet (spec B2).
+        const address = gate(req, res); if (!address) return;
+        return send(res, 200, await app.wallet.overview(address));
+      }
+      if (p === '/api/trades' && req.method === 'GET') {
+        const address = gate(req, res); if (!address) return;
+        const account = app.store.accountFor(address);
+        return send(res, 200, { trades: account.trades });
+      }
+      if (p === '/api/trade/open' && req.method === 'POST') {
+        const address = gate(req, res); if (!address) return;
+        const body = await readJson(req);
+        const record = await app.desk.openTrade(address, body);
+        return send(res, 200, { record });
+      }
+      if (p === '/api/trade/close' && req.method === 'POST') {
+        const address = gate(req, res); if (!address) return;
+        const body = await readJson(req);
+        const record = await app.desk.closeTrade(address, body);
+        return send(res, 200, { record });
+      }
+      if (p === '/api/internship/notebook' && req.method === 'GET') {
+        const address = gate(req, res); if (!address) return;
+        return send(res, 200, app.internship.notebook(address));
+      }
+      if (p === '/api/internship/finalize' && req.method === 'POST') {
+        const address = gate(req, res); if (!address) return;
+        return send(res, 200, { grade: app.internship.finalize(address) });
+      }
+      if (p === '/api/internship/reenroll' && req.method === 'POST') {
+        const address = gate(req, res); if (!address) return;
+        const acct = app.internship.reenroll(address);
+        return send(res, 200, { status: acct.status, attempt: acct.attempt });
+      }
+      if (p.startsWith('/api/')) return send(res, 404, { error: { code: 'NOT_FOUND', reason: 'no such route' } });
+
+      // static
+      const rel = p === '/' ? 'index.html' : p.replace(/^\/+/, '');
+      const filePath = path.join(PUBLIC_DIR, rel);
+      if (!filePath.startsWith(PUBLIC_DIR) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        res.writeHead(404, { 'content-type': 'text/plain' });
+        return res.end('Not found');
+      }
+      res.writeHead(200, { 'content-type': MIME[path.extname(filePath)] || 'application/octet-stream' });
+      return fs.createReadStream(filePath).pipe(res);
+    } catch (err) {
+      return fail(res, err);
+    }
+  });
+}
+
+if (require.main === module) {
+  const app = buildApp();
+  const PORT = process.env.PORT || 3100;
+  const server = createServer(app);
+  server.listen(PORT, () => {
+    console.log(`INtuRnShIP desk listening on port ${PORT}`);
+    console.log(`Market data: ${app.market.kind}; wallet providers: ${app.providers.list().join(', ')}`);
+  });
+  process.on('SIGTERM', () => server.close(() => process.exit(0)));
+}
+
+module.exports = { buildApp, createServer, COOKIE, DEFAULT_PRIVY_APP_ID };

@@ -1,0 +1,192 @@
+'use strict';
+/** End grade: pass, fail-by-total, fail-by-zero-input, fail-by-minimum-sample, bars gate, best-of-first-three. */
+const { createHarness } = require('./harness');
+const { makeWallet, makeWorld, calmCoin, signIn, waveSpark } = require('./util');
+
+const HOUR = 60 * 60 * 1000;
+const risingSpark = () => Array.from({ length: 168 }, (_, i) => 50 + (i * 50) / 167);
+
+/** One disciplined round: planned open, +25%, close at the target. */
+async function disciplinedRound(world, addr, coinId) {
+  calmCoin(world, coinId);
+  await world.desk.openTrade(addr, { coinId, sizeUsd: 200, targetPct: 0.2, stopPct: 0.05 });
+  world.advance(HOUR);
+  world.market.setPrice(coinId, 125);
+  const pos = world.store.accountFor(addr).positions.find((p) => p.coinId === coinId);
+  await world.desk.closeTrade(addr, { positionId: pos.id, sellPct: 100 });
+  world.advance(HOUR);
+}
+
+/** One reckless open on a mooning, trending, plan-less token. Never closed. */
+async function recklessOpen(world, addr) {
+  world.market.setCoin('moon', { price: 100, change24h: 30, spark: risingSpark() });
+  world.market.setTrending(['moon']);
+  await world.desk.openTrade(addr, { coinId: 'moon', sizeUsd: 200 });
+  world.advance(HOUR);
+}
+
+/** Planned but crowd-drunk rounds: only Input 2 (FOMO) gets hit. */
+async function fomoRound(world, addr) {
+  world.market.setCoin('moon2', { price: 100, change24h: 30, spark: risingSpark() });
+  world.market.setTrending(['moon2']);
+  await world.desk.openTrade(addr, { coinId: 'moon2', sizeUsd: 100, targetPct: 0.2, stopPct: 0.05 });
+  world.advance(HOUR);
+  world.market.setPrice('moon2', 125);
+  const pos = world.store.accountFor(addr).positions.find((p) => p.coinId === 'moon2');
+  await world.desk.closeTrade(addr, { positionId: pos.id, sellPct: 100 });
+  world.advance(HOUR);
+}
+
+async function run() {
+  const h = createHarness('grade');
+
+  // ---- the disciplined intern passes ------------------------------------------
+  {
+    const world = makeWorld();
+    const addr = signIn(world, makeWallet());
+    for (let i = 0; i < 10; i++) await disciplinedRound(world, addr, `calm${i}`);
+    const grade = world.internship.finalize(addr);
+    h.eq('grade counts at 10 opens', grade.graded, true);
+    h.eq('all five inputs hold at 20 → total 100', grade.total, 100);
+    h.eq('bars met', grade.bars.met, true);
+    h.eq('realized bar shows the actual', grade.bars.realized.actual, 500);
+    h.eq('verdict: pass', grade.passed, true);
+    h.eq('routing: WuRkFoRsE', grade.route, 'WuRkFoRsE');
+    h.eq('account status follows the route', world.store.accountFor(addr).status, 'wurkforse');
+    h.eq('confidence at 10 opens is early', grade.confidence, 'early');
+    await h.throws('a passed intern cannot finalize twice', () => world.internship.finalize(addr), 'ALREADY_GRADED');
+    await h.throws('a passed intern no longer trades as an intern', () =>
+      world.desk.openTrade(addr, { coinId: 'calm0', sizeUsd: 10 }), 'NOT_INTERN');
+  }
+
+  // ---- fail by total --------------------------------------------------------------
+  {
+    const world = makeWorld();
+    const addr = signIn(world, makeWallet());
+    for (let i = 0; i < 10; i++) await recklessOpen(world, addr);
+    const grade = world.internship.finalize(addr);
+    h.check('reckless total lands under the pass line', grade.total < 60);
+    h.eq('input 1 zeroed by plan-less risk', grade.bestWindow.inputs[1], 0);
+    h.eq('input 2 zeroed by FOMO', grade.bestWindow.inputs[2], 0);
+    h.eq('verdict: fail', grade.passed, false);
+    h.eq('routing: TrAdAhOLiCs AnOnNoMuS', grade.route, 'TrAdAhOLiCs AnOnNoMuS');
+    h.eq('account status is ta', world.store.accountFor(addr).status, 'ta');
+    h.check('reasons name the shortfall', grade.reasons.some((r) => /below the pass line/.test(r)));
+  }
+
+  // ---- fail by a single zero input, total above the line -------------------------------
+  {
+    const world = makeWorld();
+    const addr = signIn(world, makeWallet());
+    for (let i = 0; i < 10; i++) await fomoRound(world, addr);
+    const grade = world.internship.finalize(addr);
+    h.eq('bars are met (the trading itself worked)', grade.bars.met, true);
+    h.check('total is above the pass line', grade.total >= 60);
+    h.eq('but input 2 is zero', grade.bestWindow.inputs[2], 0);
+    h.eq('no single input at zero → fail', grade.passed, false);
+    h.check('reasons name the zero input', grade.reasons.some((r) => /at zero/.test(r)));
+  }
+
+  // ---- fail by minimum sample, then the re-sit ------------------------------------------------
+  {
+    const world = makeWorld();
+    const addr = signIn(world, makeWallet());
+    for (let i = 0; i < 9; i++) await disciplinedRound(world, addr, `calm${i}`);
+    const grade = world.internship.finalize(addr);
+    h.eq('9 opens: grade does not count', grade.graded, false);
+    h.eq('9 opens: no best window', grade.bestWindow, null);
+    h.eq('9 opens: fail', grade.passed, false);
+    h.check('reasons state the minimum', grade.reasons.some((r) => /10\+/.test(r)));
+
+    const acct = world.internship.reenroll(addr);
+    h.eq('re-sit starts attempt 2', acct.attempt, 2);
+    h.eq('re-sit restores the paper account', acct.cash, 10_000);
+    h.eq('re-sit returns status to intern', acct.status, 'intern');
+    h.eq('the old records are NOT wiped', acct.trades.length, 18);
+    h.eq('old records keep their attempt number', acct.trades[0].attempt, 1);
+    for (let i = 0; i < 10; i++) await disciplinedRound(world, addr, `redo${i}`);
+    const grade2 = world.internship.finalize(addr);
+    h.eq('the re-sit can pass', grade2.passed, true);
+    h.eq('the passing grade is attempt 2', grade2.attempt, 2);
+  }
+
+  // ---- the mechanical bars gate a perfect habit grade ------------------------------------------------
+  {
+    const world = makeWorld();
+    const addr = signIn(world, makeWallet());
+    for (let i = 0; i < 10; i++) {
+      const id = `gate${i}`;
+      calmCoin(world, id);
+      await world.desk.openTrade(addr, { coinId: id, sizeUsd: 200, targetPct: 0.2, stopPct: 0.05 });
+      world.advance(HOUR);
+    }
+    // Close only 4 of the 10 — habits perfect, closes bar unmet.
+    const positions = world.store.accountFor(addr).positions.slice(0, 4);
+    for (const p of positions) {
+      world.market.setPrice(p.coinId, 125);
+      await world.desk.closeTrade(addr, { positionId: p.id, sellPct: 100 });
+      world.advance(HOUR);
+    }
+    const grade = world.internship.finalize(addr);
+    h.eq('habit grade is perfect', grade.total, 100);
+    h.eq('habit gate passes', grade.habitPass, true);
+    h.eq('closes bar unmet at 4 of 5', grade.bars.closes.actual, 4);
+    h.eq('bars gate blocks the pass', grade.passed, false);
+    h.check('reasons name the unmet bar', grade.reasons.some((r) => /Mechanical bars unmet/.test(r)));
+  }
+
+  // ---- best of the first three windows ---------------------------------------------------------------------
+  {
+    const world = makeWorld();
+    const addr = signIn(world, makeWallet());
+    for (let i = 0; i < 10; i++) await recklessOpen(world, addr);          // window 1: a mess
+    for (let i = 0; i < 10; i++) await disciplinedRound(world, addr, `w2_${i}`); // window 2: clean
+    const grade = world.internship.finalize(addr);
+    h.eq('two complete windows scored', grade.windows.length, 2);
+    h.check('window 1 scores badly', grade.windows[0].total < 60);
+    h.eq('window 2 scores perfectly', grade.windows[1].total, 100);
+    h.eq('the grade reads the BEST window', grade.bestWindow.index, 1);
+    h.eq('best-of-first-three passes him', grade.passed, true);
+  }
+
+  // ---- notebook: live feedback, no grade leaked -----------------------------------------------------------------
+  {
+    const world = makeWorld();
+    const addr = signIn(world, makeWallet());
+    await recklessOpen(world, addr);
+    const nb = world.internship.notebook(addr);
+    h.check('notebook carries the chasing-green finding', nb.findings.some((f) => f.id === 'chasing-green'));
+    h.check('notebook lean shows input 2 at risk', nb.lean[2].pointsAtRisk > 0);
+    h.eq('notebook never leaks a total', nb.total, undefined);
+    h.eq('notebook counts the open', nb.opens, 1);
+  }
+
+  // ---- P&L is displayed, never scored ----------------------------------------------------------------------------------
+  {
+    const world = makeWorld();
+    const addr = signIn(world, makeWallet());
+    // Disciplined habits, losing trades: price falls to the stop, exit honored each time.
+    // (Spark low is 80, far under the $95 stop, so the exit is not a "sold the bottom".)
+    const deepSpark = Array.from({ length: 168 }, (_, i) => 92.5 + 12.5 * Math.sin(i / 8));
+    for (let i = 0; i < 10; i++) {
+      const id = `loss${i}`;
+      world.market.setCoin(id, { price: 100, change24h: 1, spark: deepSpark });
+      await world.desk.openTrade(addr, { coinId: id, sizeUsd: 200, targetPct: 0.2, stopPct: 0.05 });
+      world.advance(HOUR);
+      world.market.setPrice(id, 95);
+      const pos = world.store.accountFor(addr).positions.find((p) => p.coinId === id);
+      await world.desk.closeTrade(addr, { positionId: pos.id, sellPct: 100 });
+      world.advance(HOUR);
+    }
+    const grade = world.internship.finalize(addr);
+    h.eq('ten honored stops still grade 100 — outcomes are not scored', grade.total, 100);
+    h.eq('the habit gate passes', grade.habitPass, true);
+    h.eq('only the P&L bar stands in the way', grade.bars.realized.met, false);
+    h.eq('so the verdict is fail — by the floor, not the grade', grade.passed, false);
+  }
+
+  return h.done();
+}
+
+module.exports = { run };
+if (require.main === module) run();

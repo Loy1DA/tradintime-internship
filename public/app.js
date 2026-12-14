@@ -1,0 +1,271 @@
+'use strict';
+/**
+ * INtuRnShIP desk — browser side. Thin by design: every state that
+ * matters (cash, positions, records, grades) lives on the server. This
+ * page signs the wallet in, shows the markets, places paper trades,
+ * and renders the notebook the server sends back.
+ */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtUsd = (n) => (n == null || isNaN(n)) ? '—' : '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtPct = (n) => (n == null || isNaN(n)) ? '—' : (n >= 0 ? '+' : '') + Number(n).toFixed(2) + '%';
+
+let address = null;
+let markets = [];
+let account = null;
+let tradeCoin = null;
+let privyAppId = null;
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((body.error && body.error.reason) || `HTTP ${res.status}`);
+  return body;
+}
+
+// ---------- base58 (for the signature Phantom returns) ----------
+const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function b58encode(bytes) {
+  let zeros = 0; while (zeros < bytes.length && bytes[zeros] === 0) zeros++;
+  let n = 0n; for (const b of bytes) n = n * 256n + BigInt(b);
+  let out = ''; while (n > 0n) { out = B58[Number(n % 58n)] + out; n /= 58n; }
+  return '1'.repeat(zeros) + out;
+}
+
+async function connect() {
+  const provider = window.phantom && window.phantom.solana;
+  if (!provider) { alert(privyAppId ? 'No Phantom wallet found in this browser — use "Sign in with email" instead.' : 'No Phantom wallet found in this browser.'); return; }
+  const resp = await provider.connect();
+  const pubkey = resp.publicKey.toString();
+  const { message } = await api('/api/auth/challenge', { method: 'POST', body: JSON.stringify({ address: pubkey }) });
+  const signed = await provider.signMessage(new TextEncoder().encode(message), 'utf8');
+  const signature = b58encode(signed.signature);
+  const r = await api('/api/auth/verify', { method: 'POST', body: JSON.stringify({ address: pubkey, message, signature }) });
+  address = r.address;
+  await refresh();
+}
+
+async function refresh() {
+  const s = await api('/api/auth/session');
+  if (!s.proven) { address = null; renderAuth(); return; }
+  address = s.address;
+  renderAuth();
+  account = await api('/api/account');
+  const payload = await api('/api/markets');
+  markets = payload.markets || [];
+  renderAccount(); renderMarkets(); renderNotebook(); renderWallet();
+}
+
+function renderAuth() {
+  $('auth-status').textContent = address ? `Signed in: ${address.slice(0, 4)}…${address.slice(-4)}` : 'Not signed in';
+  $('connect-btn').classList.toggle('hidden', Boolean(address));
+  $('privy-btn').classList.toggle('hidden', Boolean(address) || !privyAppId);
+  if (address) $('privy-box').classList.add('hidden');
+  $('logout-btn').classList.toggle('hidden', !address);
+  $('account-panel').classList.toggle('hidden', !address);
+  $('notebook-panel').classList.toggle('hidden', !address);
+}
+
+// ---------- Privy email sign-in ----------
+// The browser runs Privy's own email flow with the public app id, then
+// posts the Privy access token to the server. The server verifies the
+// token against Privy's JWKS and resolves the wallet address from
+// Privy's API — this page never supplies the address itself.
+// The SDK is Privy's vanilla-JS core, loaded on demand (the desk keeps
+// zero build dependencies; Phantom needs none of this).
+let privyClient = null;
+async function privySdk() {
+  if (privyClient) return privyClient;
+  const mod = await import('https://esm.sh/@privy-io/js-sdk-core@0.59.0');
+  const Privy = mod.default || mod.Privy;
+  if (!Privy) throw new Error('Privy SDK did not load');
+  privyClient = new Privy({ appId: privyAppId });
+  return privyClient;
+}
+
+async function privySendCode() {
+  const email = $('privy-email').value.trim();
+  if (!email) { alert('Enter your email first.'); return; }
+  const privy = await privySdk();
+  await privy.auth.email.sendCode(email);
+  $('privy-code-row').classList.remove('hidden');
+}
+
+async function privyLogin() {
+  const email = $('privy-email').value.trim();
+  const code = $('privy-code').value.trim();
+  if (!email || !code) { alert('Enter your email and the code Privy sent.'); return; }
+  const privy = await privySdk();
+  await privy.auth.email.loginWithCode(email, code);
+  const accessToken = await privy.getAccessToken();
+  if (!accessToken) throw new Error('Privy did not return an access token');
+  const r = await api('/api/auth/verify', { method: 'POST', body: JSON.stringify({ provider: 'privy', accessToken }) });
+  address = r.address;
+  $('privy-box').classList.add('hidden');
+  await refresh();
+}
+
+function renderAccount() {
+  if (!account) return;
+  $('account-summary').innerHTML =
+    `Status: <strong>${esc(account.status)}</strong> · Attempt ${account.attempt} · ` +
+    `Cash: <strong>${fmtUsd(account.cash)}</strong> · Realized P&amp;L: <span class="${account.realized >= 0 ? 'pos' : 'neg'}">${fmtUsd(account.realized)}</span> <span class="muted">(displayed, never scored)</span>`;
+  $('reenroll-btn').classList.toggle('hidden', account.status !== 'ta');
+  const pos = account.positions || [];
+  $('positions').innerHTML = pos.length ? `<table><tr><th>Token</th><th>Qty</th><th>Entry</th><th>Plan</th><th></th></tr>${pos.map((p) => `
+    <tr><td>${esc(p.name)} (${esc(String(p.symbol).toUpperCase())})</td><td>${p.qty.toFixed(4)}</td><td>${fmtUsd(p.entryPrice)}</td>
+    <td>${p.plan ? `target ${p.plan.targetPct != null ? fmtPct(p.plan.targetPct * 100 / 100 * 100) : '—'}, stop ${p.plan.stopPct != null ? fmtPct(Math.abs(p.plan.stopPct) * 100) : '—'}` : 'no plan'}</td>
+    <td><button data-close="${p.id}" data-pct="50">Sell 50%</button> <button data-close="${p.id}" data-pct="100">Sell all</button></td></tr>`).join('')}</table>`
+    : '<p class="muted">No open positions.</p>';
+  for (const b of document.querySelectorAll('[data-close]')) {
+    b.addEventListener('click', async () => {
+      try {
+        const r = await api('/api/trade/close', { method: 'POST', body: JSON.stringify({ positionId: b.dataset.close, sellPct: Number(b.dataset.pct) }) });
+        showFindings(r.record.findings, 'Close recorded');
+        await refresh();
+      } catch (e) { alert(e.message); }
+    });
+  }
+  if (account.grade) renderGrade(account.grade);
+}
+
+// ---------- Wallet panel (on-chain reads for the proven address) ----------
+// The server reads the signed-in wallet from the chain and labels the
+// lane that served each section. Read-only: nothing here can move a
+// token, and the page never names the address — the session does.
+const fmtAmt = (n) => (n == null || isNaN(n)) ? '—' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 6 });
+const fmtSol = (n) => (n == null || isNaN(n)) ? '—' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+
+async function renderWallet() {
+  const box = $('wallet-panel');
+  if (!address) { box.innerHTML = ''; return; }
+  let w;
+  try { w = await api('/api/wallet/overview'); }
+  catch (e) { box.innerHTML = `<p class="muted">Wallet read unavailable right now (${esc(e.message)}).</p>`; return; }
+  const src = w.sources || {};
+  const holdings = w.holdings || [];
+  const activity = w.activity || [];
+  box.innerHTML =
+    `<p>Balance: <strong>${fmtSol(w.balance && w.balance.sol)} SOL</strong> <span class="muted">via ${esc(src.balance || '—')}</span></p>` +
+    (holdings.length ? `<table><tr><th>Token</th><th>Amount</th></tr>${holdings.map((tkn) => `
+      <tr><td>${esc(tkn.symbol ? String(tkn.symbol).toUpperCase() : (tkn.name || 'Unknown token'))}${tkn.symbol && tkn.name ? ` <span class="muted">${esc(tkn.name)}</span>` : ''}</td><td>${fmtAmt(tkn.amount)}</td></tr>`).join('')}</table>
+      <p class="muted">Holdings via ${esc(src.holdings || '—')}.</p>`
+      : '<p class="muted">No token holdings found.</p>') +
+    `<h4>Recent activity <span class="muted">(via ${esc(src.activity || '—')}${w.lookback && w.lookback.capped ? ', oldest shown is the 30-day / 300-transaction cap' : ''})</span></h4>` +
+    (activity.length ? `<table><tr><th>Signature</th><th>When</th><th>Status</th></tr>${activity.slice(0, 15).map((a) => `
+      <tr><td>${esc(String(a.signature).slice(0, 8))}…</td><td>${a.blockTime ? esc(new Date(a.blockTime).toLocaleString()) : '—'}</td><td>${a.failed ? '<span class="neg">failed</span>' : '<span class="pos">ok</span>'}</td></tr>`).join('')}</table>`
+      : '<p class="muted">No on-chain activity in the last 30 days.</p>') +
+    ((w.degraded || []).length ? `<p class="muted">Unavailable this read: ${w.degraded.map(esc).join(', ')}.</p>` : '');
+}
+
+let marketQuery = '';
+
+// ---------- RugCheck risk badges ----------
+// A badge is information, never a gate: it renders where the server
+// attached one (verified mint only) and says so when it is stale.
+// No badge is a normal state — most rows simply have no verified
+// Solana mint or no RugCheck report, and the desk does not guess.
+const RISK_CLASS = { Good: 'note', Caution: 'flag', Danger: 'neg' };
+
+function riskBadgeText(risk) {
+  return `RugCheck: ${risk.band} (score ${risk.score})${risk.stale ? ' — stale' : ''}`;
+}
+
+function renderMarkets() {
+  if (!address) { $('markets').textContent = 'Sign in to load the desk.'; $('market-count').textContent = ''; return; }
+  const q = marketQuery.trim().toLowerCase();
+  const shown = q
+    ? markets.filter((c) => String(c.name).toLowerCase().includes(q) || String(c.symbol).toLowerCase().includes(q))
+    : markets;
+  $('market-count').textContent = `${shown.length} of ${markets.length} tokens`;
+  $('markets').innerHTML = shown.length ? `<table><tr><th>Token</th><th>Price</th><th>24h</th><th>Source</th><th>Risk</th><th></th></tr>${shown.map((c) => `
+    <tr><td>${esc(c.name)} (${esc(String(c.symbol).toUpperCase())})</td><td>${fmtUsd(c.current_price)}</td>
+    <td class="${(c.price_change_percentage_24h || 0) >= 0 ? 'pos' : 'neg'}">${fmtPct(c.price_change_percentage_24h)}</td>
+    <td class="muted">${esc(c.source || '—')}</td>
+    <td>${c.risk ? `<span class="${RISK_CLASS[c.risk.band] || 'muted'}">${esc(riskBadgeText(c.risk))}</span>` : '<span class="muted">—</span>'}</td>
+    <td><button data-buy="${esc(c.id)}">Buy</button></td></tr>`).join('')}</table>`
+    : '<p class="muted">No tokens match that search.</p>';
+  for (const b of document.querySelectorAll('[data-buy]')) b.addEventListener('click', () => openTradeBox(b.dataset.buy));
+}
+
+function openTradeBox(coinId) {
+  tradeCoin = markets.find((m) => m.id === coinId);
+  if (!tradeCoin) return;
+  // Every open starts pristine: size/target/stop from a previous ticket
+  // must never ride into this one (a second buy once inherited a filled
+  // size and was rejected for insufficient cash). This reset lives ONLY
+  // here — the open action itself — so re-renders can never wipe a plan
+  // the user is actively typing.
+  $('tm-size').value = '';
+  $('tm-target').value = '';
+  $('tm-stop').value = '';
+  $('tm-title').textContent = `Buy ${tradeCoin.name} @ ${fmtUsd(tradeCoin.current_price)}`;
+  // The risk badge shows BEFORE confirm — the last honest moment to
+  // see it. It never disables the trade; knowing is the point.
+  const risk = tradeCoin.risk;
+  $('tm-risk').innerHTML = risk
+    ? `<p class="${RISK_CLASS[risk.band] || 'muted'}">${esc(riskBadgeText(risk))}${risk.fetchedAt ? ` <span class="muted">· checked ${esc(new Date(risk.fetchedAt).toLocaleString())}</span>` : ''}</p>` +
+      (risk.flags && risk.flags.length
+        ? risk.flags.map((f) => `<p class="flag">${esc(f.name)}${f.level ? ` (${esc(f.level)})` : ''}</p>`).join('')
+        : '<p class="muted">No risk flags in the report.</p>')
+    : '<p class="muted">No RugCheck badge for this token — no verified Solana mint or no report. The trade is yours to judge.</p>';
+  $('tm-findings').innerHTML = '';
+  $('trade-modal').classList.remove('hidden');
+}
+
+function showFindings(findings, title) {
+  const box = $('tm-findings');
+  box.innerHTML = `<strong>${esc(title)}</strong>` + (findings && findings.length
+    ? findings.map((f) => `<p class="${f.points > 0 ? 'flag' : 'note'}">${esc(f.text)}</p>`).join('')
+    : '<p class="muted">No flags on this trade.</p>');
+}
+
+async function renderNotebook() {
+  if (!address) return;
+  const nb = await api('/api/internship/notebook');
+  const lean = [1, 2, 3, 4, 5].map((i) => `${esc(nb.lean[i].name)}: ${nb.lean[i].findings} finding(s), ${nb.lean[i].pointsAtRisk} pts at risk`).join(' · ');
+  $('notebook').innerHTML = `<p class="muted">Attempt ${nb.attempt} · ${nb.opens} opens · ${nb.closes} closes<br>${lean}</p>` +
+    (nb.findings.length ? nb.findings.map((f) => `<p class="${f.points > 0 ? 'flag' : 'note'}">${esc(f.text)}</p>`).join('') : '<p class="muted">No findings yet — trade, and RemBo writes.</p>');
+}
+
+function renderGrade(g) {
+  const inputs = g.bestWindow ? [1, 2, 3, 4, 5].map((i) => `${esc(g.windows[g.bestWindow.index].inputs[i].name)} ${g.bestWindow.inputs[i]}`).join(' · ') : '—';
+  $('grade-box').innerHTML = `<h3>End grade — ${g.passed ? '<span class="pos">PASS → WuRkFoRsE</span>' : '<span class="neg">FAIL → TrAdAhOLiCs AnOnNoMuS</span>'}</h3>
+    <p>Total: <strong>${g.total == null ? 'does not count yet' : g.total + ' / 100'}</strong> · ${inputs}</p>
+    ${g.reasons.map((r) => `<p class="muted">${esc(r)}</p>`).join('')}`;
+}
+
+$('market-search').addEventListener('input', (e) => { marketQuery = e.target.value; if (address) renderMarkets(); });
+$('connect-btn').addEventListener('click', () => connect().catch((e) => alert(e.message)));
+$('privy-btn').addEventListener('click', () => $('privy-box').classList.toggle('hidden'));
+$('privy-send').addEventListener('click', () => privySendCode().catch((e) => alert(e.message)));
+$('privy-login').addEventListener('click', () => privyLogin().catch((e) => alert(e.message)));
+$('logout-btn').addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); address = null; account = null; renderAuth(); $('markets').textContent = 'Sign in to load the desk.'; $('wallet-panel').innerHTML = ''; });
+$('tm-cancel').addEventListener('click', () => $('trade-modal').classList.add('hidden'));
+$('tm-confirm').addEventListener('click', async () => {
+  const sizeUsd = Number($('tm-size').value);
+  const t = $('tm-target').value === '' ? null : Number($('tm-target').value) / 100;
+  const s = $('tm-stop').value === '' ? null : Number($('tm-stop').value) / 100;
+  try {
+    const r = await api('/api/trade/open', { method: 'POST', body: JSON.stringify({ coinId: tradeCoin.id, sizeUsd, targetPct: t, stopPct: s }) });
+    showFindings(r.record.findings, 'Open recorded — notebook updated');
+    await refresh();
+  } catch (e) { alert(e.message); }
+});
+$('finalize-btn').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/internship/finalize', { method: 'POST' });
+    account = await api('/api/account');
+    renderAccount(); renderGrade(r.grade);
+  } catch (e) { alert(e.message); }
+});
+$('reenroll-btn').addEventListener('click', async () => { await api('/api/internship/reenroll', { method: 'POST' }); await refresh(); });
+
+// Learn whether Privy is configured (the app id is public) before first render.
+(async () => {
+  try {
+    const health = await api('/api/health');
+    if (health.privyAppId && (health.providers || []).includes('privy')) privyAppId = health.privyAppId;
+  } catch { /* the desk still works on Phantom alone */ }
+  await refresh().catch(() => renderAuth());
+})();

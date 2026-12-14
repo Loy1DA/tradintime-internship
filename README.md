@@ -1,0 +1,402 @@
+# INtuRnShIP — the TradINTime paper-league desk
+
+Milestone 1: the server-side foundation and the grade engine. Paper trading
+only — no real money, no real trade execution, no buy calls anywhere, ever.
+The desk watches how an intern trades, writes it down where the intern can't
+edit it, and at the end produces the grade that routes them: **WuRkFoRsE** on
+a pass, **TrAdAhOLiCs AnOnNoMuS** and a re-sit on a fail.
+
+Built as a zero-dependency Node service: wallet sign-message proof for
+Phantom, email sign-in with an embedded wallet through Privy, a
+CoinGecko-led market-data chain, and a detector set defined by the
+league's own judging spec. A standalone build in its own repository.
+
+---
+
+## For the Long Tail hackathon (Superteam Earn, Consumer track)
+
+**Live app:** https://tradintime-internship.onrender.com — sign in with
+Phantom or with email (Privy creates an embedded Solana wallet for you)
+and trade the desk. It is running now; nothing below describes a mock-up.
+
+TradINTime is a trading league where promotion is earned with habits, not
+luck. The INtuRnShIP is its entry point: a paper-trading internship whose
+end grade — five habit inputs × 20 points, pass at 60, no input at zero,
+P&L displayed and never scored — routes the player to **WuRkFoRsE** (the
+league's working tier) or back to **TrAdAhOLiCs AnOnNoMuS** (the academy)
+for a re-sit. Beyond the internship: a 14-rung promotion ladder
+(GuARdOoR → FoUnDoOr), 28-day cycles, and founding-cohort placement for
+Paper Cycle 1 (opens Jan 4, 2027) decided by a Wallet Mirror ticket — a
+wallet's real last-30-days trading, graded by the same habit engine.
+
+### Setup
+
+```bash
+git clone https://github.com/Loy1DA/tradintime-internship
+cd tradintime-internship
+cp .env.example .env        # every value is optional — the desk runs keyless
+npm start                   # → http://localhost:3100
+npm test                    # 463 checks, all must pass, no live API key needed
+```
+
+Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
+with placeholders only — **no real keys are committed anywhere in this
+repo** (all secrets are `sync: false` host-side values in `render.yaml`).
+The only variable a full local run wants is `PRIVY_APP_SECRET` (from your
+own Privy app) to complete email sign-in's wallet lookup; without it,
+email sign-in fails closed and Phantom sign-in works untouched.
+
+### How CoinGecko API is used
+
+- `/coins/markets` carries the desk's **top-250 universe** by market cap,
+  behind a 10-minute list cache sized to the Demo plan's 10,000
+  calls/month budget; 24h change and 7-day sparklines feed the frozen
+  trade snapshots (position in the 7-day range, volatility).
+- CoinGecko is one lane of the four-lane price chain
+  (Jupiter → Pyth → DexScreener → CoinGecko) — the chain's breadth anchor
+  and failover floor. First healthy answer wins; every served row is
+  labeled with the lane that priced it.
+- CoinGecko data is attributed wherever it is shown, per the CoinGecko
+  attribution guide. The API key stays server-side.
+
+### How Solana is used
+
+- **Sign-in:** Phantom sign-message proof (ed25519 signature over a
+  single-use challenge — the signature is the login; no transaction,
+  nothing moves), or email via Privy with an embedded Solana wallet
+  resolved server-side from the verified access token.
+- **On-chain wallet reads:** `GET /api/wallet/overview` serves the
+  session-proven address's own SOL balance, token holdings (Helius DAS,
+  degrading to plain token-account reads), and recent activity through
+  an RPC failover chain (Helius → QuickNode → Alchemy → Solana public
+  RPC), capped at 30 days / 300 signatures. The address comes from the
+  proof, never from the request — a session can only read its own wallet.
+- **Token risk:** RugCheck reports are resolved per Solana mint and
+  attached only through a verified mint (the Jupiter token index plus an
+  identity gate) — never by ticker symbol alone. The badge is
+  information only; it never blocks a trade.
+- **Prices:** Jupiter's Solana token list (behind a liquidity floor) and
+  price APIs, Pyth Hermes oracle prices for the majors, and DexScreener
+  DEX pair prices are the chain's Solana-native lanes.
+
+### Built from 1 Dec 2026 onwards
+
+TradINTime the league was designed before the hackathon; everything in
+this repo was built inside the 1–15 Dec window:
+
+- The INtuRnShIP desk, server-side state, and the five-input grade
+  engine with its live notebook (early Dec)
+- Privy embedded-wallet email sign-in beside the Phantom proof (Dec 7)
+- The four-lane price chain — Jupiter / Pyth / DexScreener / CoinGecko —
+  with per-row source labels and identity gating against same-ticker
+  namesakes (Dec 13)
+- The Helius wallet lane: proof-gated on-chain balance, holdings, and
+  activity (Dec 13)
+- The RugCheck badge lane: per-mint risk bands on the market rows and in
+  the trade ticket (Dec 13)
+- A compressed-clock rehearsal of the full internship: five scripted
+  players producing real end grades from real recorded trades, books
+  reconciling to the cent (Dec 13)
+- Deployment to Render and live verification of every lane (Dec 13)
+
+### Screenshots
+
+Placeholders — captures from the live desk, per
+[`docs/screenshots/shot-list.md`](docs/screenshots/shot-list.md):
+
+![The signed-in desk: the full token universe with a Source column labeling the lane that priced each row](docs/screenshots/01-landing-desk.png)
+![The trade ticket: plan fields (size, target, stop) filled before entry, with the token's RugCheck risk badge and its top flags shown before Confirm](docs/screenshots/02-trade-ticket.png)
+![The Notebook panel after real trades: live findings with their evidence numbers and the five habit leans](docs/screenshots/03-notebook.png)
+![The finalized grade reveal: total out of 100, the five input bars, the reasons, and the routing line — this real session scored 71.8 and was routed to TrAdAhOLiCs AnOnNoMuS for a re-sit](docs/screenshots/04-grade-reveal.png)
+
+---
+
+Governing documents:
+
+- `paper-bot-scoping-brief-2026-12-02.md` (adopted 2026-12-03) — web app
+  first, server-side state, Privy embedded wallets, the dry-run proof bar.
+- `trader-judging-spec-DRAFT-2026-12-04.md` (ADOPTED 2026-12-07) — the five
+  inputs, the sensors under each, risk-per-trade banding, plan fidelity
+  scored under Input 5, the 10+ open minimum.
+- `intern-grade-design-note-2026-11-27.md` — the ruled end grade: five
+  inputs × 20 = 100, pass at 60, no single input at zero, best-of-first-three
+  window, mechanical bars as the objective floor, live notebook, grade at
+  the end, fail → TA + re-sit, pass → WuRkFoRsE.
+
+(All three live in `~/workspace/goals/tradintime-launch/files/`.)
+
+## Run it
+
+```bash
+node server.js            # or: npm start   → http://localhost:3100
+MARKET_DATA=fixture node server.js          # scriptable in-memory market, no network
+```
+
+Open the page and sign in — Phantom (sign the challenge message; it
+authorises nothing, read-only proof of wallet ownership) or email via
+Privy (see the Privy section) — and trade paper. State is persisted to
+`./data/state.json` (override with `INTERNSHIP_DATA_FILE`).
+
+Env: `PORT` (default 3100) · `COINGECKO_API_KEY` / `COINGECKO_API_PLAN`
+(optional — keyless public access otherwise) · `MARKET_DATA=fixture` ·
+`WALLET_PROVIDERS=phantom` · `INTERNSHIP_DATA_FILE` ·
+`PRIVY_APP_ID` (defaults to Eric's real app id; set empty to disable
+Privy) · `PRIVY_APP_SECRET` (see the Privy section — Eric sets it, it is
+never in code) · `PRICE_PROVIDERS` (the price chain's order/membership;
+default `jupiter,pyth,dexscreener,coingecko`) · `JUPITER_API_KEY`
+(optional — the Jupiter lane runs keyless without it) ·
+`HELIUS_API_KEY` / `QUICKNODE_RPC_URL` / `ALCHEMY_API_KEY` /
+`SOLANA_RPC_URL` (all optional — the wallet lane's RPC chain; with
+none set, wallet reads run on the Solana public RPC alone) ·
+`RUGCHECK_API_KEY` (optional — the badge lane runs keyless without it).
+
+Market data is a provider chain (Workstream B, step 1): Jupiter →
+Pyth → DexScreener → CoinGecko, first healthy answer wins, and every
+row the desk serves is labeled with the lane that priced it
+(`source`). CoinGecko serves the top 250 by market cap behind a
+10-minute list cache (sized to the Demo key's 10,000 calls/month);
+Jupiter adds its Solana tradable list, filtered by a liquidity floor
+(`JUPITER_MIN_LIQUIDITY_USD`, a config constant in
+`lib/market/jupiter.js`). A lane may only price a coin it can prove
+is the same asset — symbol matches are gated by name and market-cap
+band, so a same-ticker namesake never prices the real coin.
+`/api/health` reports each lane's status under `sources`.
+
+Wallet data is a read lane beside the sign-in providers (Workstream
+B, step 2): `GET /api/wallet/overview` serves the session-proven
+address's own SOL balance, token holdings, and recent transactions —
+the address comes from the proof, never from the request, so a
+session can only ever read its own wallet. Reads walk an RPC
+failover chain (Helius → QuickNode → Alchemy → Solana public RPC,
+first healthy answer wins); holdings come from Helius DAS when it is
+configured and degrade to plain token-account reads when it is not.
+History is capped at 30 days / 300 signatures, whichever comes first,
+and every section of the response names
+the lane that served it (`sources`). The desk's account panel shows
+the same read in a compact wallet panel.
+
+Token-risk badges ride the markets payload (Workstream B, step 3):
+`lib/safety/rugcheck.js` looks up RugCheck's per-mint report and
+attaches a band (Good / Caution / Danger, on RugCheck's own
+`score_normalised`) plus the top risk flags to the rows it can prove
+a Solana mint for — the row is a Jupiter-index token, or exactly one
+indexed token passes the identity gate for it. Unknown or ambiguous
+mint → no badge, never a badge by ticker symbol alone. The trade
+ticket shows the badge before confirm; the badge is information,
+never a gate, and a RugCheck outage simply removes badges (reports
+are cached for six hours; a stale badge is served marked stale,
+never as fresh). `RUGCHECK_API_KEY` is optional — the public
+endpoint works keyless.
+
+## Tests
+
+```bash
+npm test                  # 463 checks, all must pass, NO live API key needed
+```
+
+Eight suites (plain Node, zero dependencies, every check
+named): `auth` (challenge/verify/session, every failure code, replay and
+expiry, the unconfigured-Privy stub), `trades` (execution and cash math, frozen
+snapshots, append-only records, persistence, the HTTP wiring end to end),
+`detectors` (every detector family firing and staying silent, graded
+severity, the risk bands, plan fidelity), `grade` (scripted players: the
+disciplined intern passes; the reckless intern fails by total; the FOMO
+intern fails on a single zero input with the total above the line; 9 opens
+fails by minimum sample and the re-sit passes; perfect habits with an unmet
+mechanical bar still fail; a bad first window is rescued by the best-of
+rule; ten honored stop-losses grade 100 — outcomes are never scored), and
+`privy` (JWKS token verification against a mocked Privy: valid, wrong-app,
+expired, wrong-key, unknown-key; wallet resolution picking the embedded
+Solana wallet out of the linked accounts; missing secret fails closed;
+and the full HTTP path — Privy sign-in → intern account → paper trade),
+and `market-chain` (the provider chain against mocked lanes: walk
+order, failover on error and on timeout, provenance labels, the
+liquidity floor, identity gating against same-ticker namesakes, cache
+and stale behavior, per-lane health), and `wallet-data` (the wallet
+lane against mocked RPC endpoints: failover order across the RPC
+lanes, DAS holdings parsing and the token-account degradation, the
+30-day / 300-signature lookback cap at both boundaries, per-lane
+health honesty for configured and unconfigured lanes, and the proof
+gate on `/api/wallet/overview` — no session gets nothing, and a
+session can only ever read its own proven address), and `safety`
+(the RugCheck lane against mocked reports: the band mapping on
+`score_normalised`, mint resolution hit/miss/ambiguous — the
+namesake regression, where a fake "Bitcoin" is never even asked
+about — the six-hour cache and its stale marking, the 404 absence,
+the per-pass lookup cap, and the outage proof over HTTP: badges
+absent, the trade still executes).
+
+## Architecture
+
+```
+server.js                  HTTP: static desk + /api (proof-gated below /api/auth)
+lib/
+  wallet/proof.js          ed25519 sign-message proof: challenge (5 min,
+                           single-use nonce) → session token (24 h)
+  wallet/providers.js      the wallet-provider interface. phantom =
+                           sign-message proof. privy = email sign-in:
+                           enabled whenever a Privy app id is configured
+  wallet/privy.js          Privy verification, zero dependencies: the
+                           access token (ES256 JWT) is verified against
+                           Privy's JWKS with Node crypto; the embedded
+                           Solana wallet is resolved from Privy's API
+                           (the one call that needs PRIVY_APP_SECRET)
+  wallet/helius.js         the wallet data lane: balance, holdings
+                           (Helius DAS, degrading to token accounts),
+                           and capped transaction history for the
+                           proven address — read-only, always
+  wallet/rpc.js            the RPC failover client behind it: Helius
+                           → QuickNode → Alchemy → Solana public RPC,
+                           per-lane health, every lane env-gated
+  store.js                 server-side state. Accounts, cash, positions —
+                           and the append-only trade log. There is no
+                           function anywhere that edits or deletes a trade
+                           record. JSON file, atomic write-through
+  marketdata.js            the provider layer: the price chain
+                           (Jupiter → Pyth → DexScreener → CoinGecko,
+                           first healthy answer wins, per-row source
+                           labels, BTC benchmark on every payload, stub
+                           on total failure), the CoinGecko provider
+                           (top-250, hard cache), and a scriptable
+                           fixture provider for tests/dev
+  market/                  one file per lane: jupiter.js (Tokens v2
+                           universe + liquidity floor, Price v3),
+                           pyth.js (Hermes oracle prices for the
+                           majors), dexscreener.js (DEX pair prices),
+                           lane.js (timeout fetch + per-lane health)
+  safety/rugcheck.js       the RugCheck badge lane: by-mint risk
+                           reports behind a six-hour cache, attached
+                           only through a verified mint (the Jupiter
+                           index + the identity gate); information
+                           only — it can remove a badge, never a trade
+  snapshot.js              the frozen context captured at execution: price,
+                           position in the 7-day range, volatility from the
+                           HOURLY points in the 7-day sparkline (average
+                           hourly swing, biggest hourly drop), BTC's 24h
+                           move, trending rank, account size, plan as entered
+  desk.js                  paper execution: price → snapshot → detectors →
+                           money → record. Also observes plan events on open
+                           positions (stop-breached / target-reached) whenever
+                           a token is priced, which is what makes "held past
+                           your stop" and "gave the target back" knowable
+  internship.js            the flow: live notebook, finalize (the grade +
+                           routing), re-sit
+  engine/detectors.js      the per-trade sensors, each firing with evidence
+  engine/patterns.js       aggregate patterns (disposition, tilt, martingale,
+                           pace), each pointed at the grade inputs
+  engine/scoring.js        windows and input scores
+  engine/grade.js          the end grade: bars gate + habit gate + routing
+public/                    the desk page (thin: all real state is server-side)
+test/                      the suite above
+```
+
+### The judging, in one paragraph
+
+Grade the decision at the moment it was made, never the outcome. Five inputs
+× 20 points — (1) sizing vs. plan, (2) FOMO entries, (3) panic exits,
+(4) revenge trading, (5) profit-taking — each fed by detectors that fire
+with their evidence numbers attached. Risk per trade = size × stop distance
+as a share of the account, banded ≤1% disciplined / 1–2% stretched / >2%
+reckless (adopted 2026-12-07). Severity is graded, not cliff-edged, where
+the spec calls for it (a revenge rebuy at 9 minutes counts more than at 11,
+more than at 25). Plan fidelity is scored under Input 5. P&L is displayed
+in full and scored **never** — it appears only inside the mechanical bars,
+which are a pass *gate* (the objective floor), not a score.
+
+### Design decisions the documents didn't settle (Dev's calls, flagged)
+
+1. **"Best-of-first-three window"** is implemented as consecutive,
+   non-overlapping windows of 10 opens (the ruled minimum sample) over the
+   attempt; a window owns its opens plus the closes inside its span; the
+   grade reads the best of the first three complete windows.
+2. **Detector point values** are a v1 calibration (each input starts at 20
+   and loses its findings' points, floored at 0; patterns deduct once per
+   window). The spec names calibration as a standing job — the Dec 21–27
+   dry run, where scripted players' planted habits must be caught *and
+   only those habits*, is where these numbers get tuned.
+3. **A stop first observed crossed at the exit price itself** is the
+   trader honoring the stop, not blowing through it; blown-through counts
+   only breaches observed at an earlier pricing. A gap far past the stop
+   is caught by plan fidelity's "through stop" verdict instead.
+4. **Round-tripping** deducts under both Input 5 (the win wasn't banked)
+   and Input 3 (exit discipline), mirroring the spec's own dual-feeding
+   of averaging down into Inputs 1 and 4.
+5. **Persistence is a JSON document**, not a database — right-sized for
+   milestone 1; the store module is the only thing that would change.
+
+## Privy — wired (2026-12-07)
+
+The adopted scoping chose **Privy** for embedded wallets (email sign-in,
+invisible Solana wallet) because the internship can't require a Phantom
+install before trade one. Eric created the app — **"TradINTime
+INtuRnShIP"**, app id `cmxdokc0100980gld9ueyt2jd` — on 2026-12-07, with
+email login and external wallets on. The provider is fully wired behind
+the same interface as Phantom; sessions, accounts, and grading only ever
+see a proven Solana address, whichever door the intern came through.
+
+How it works:
+
+- The app id is a **public** identifier. It is baked into `server.js`
+  as the default (`PRIVY_APP_ID` env overrides it; set `PRIVY_APP_ID=`
+  empty to disable Privy entirely). Privy is enabled whenever an app id
+  is configured, and `/api/health` exposes it as `privyAppId` so the
+  desk page can run Privy's client flow. The desk loads Privy's
+  vanilla-JS core SDK (`@privy-io/js-sdk-core`) on demand from a CDN —
+  a browser-side runtime load, not a build or server dependency.
+- The browser runs the email code flow and posts the **access token**
+  to `/api/auth/verify`. The server verifies it in `lib/wallet/privy.js`
+  with **zero added dependencies**: ES256 JWT signature checked against
+  Privy's JWKS (`auth.privy.io/api/v1/apps/<app-id>/jwks.json`, cached
+  10 min) via Node's crypto, plus `iss`, `aud` (= the app id) and `exp`.
+  JWKS keys are public — **no secret is involved in token verification**.
+- The token names the user (DID), not the wallet, and the browser is
+  never trusted to name its own address — so the embedded Solana wallet
+  is resolved server-side from Privy's REST API
+  (`GET /api/v1/users/<did>` → `linked_accounts`, embedded Solana
+  wallet preferred). That one call needs the app secret as Basic auth.
+
+**What Eric still must do — at deploy time only:** set
+`PRIVY_APP_SECRET` in the server environment (the host's env settings,
+or the `./.env` file the server already loads). The secret is never in
+code, never in chat, never logged. **Without it, Privy sign-in fails
+closed** with `PROVIDER_NOT_CONFIGURED` at the wallet-lookup step,
+while Phantom sign-in keeps working untouched. Nothing else is owed:
+no dashboard changes are needed for the server side.
+
+Running the Privy path locally:
+
+```bash
+PRIVY_APP_SECRET=<the secret, from the Privy dashboard> node server.js
+# → providers: phantom, privy — "Sign in with email" appears on the desk
+```
+
+Without the secret the desk still boots with both providers listed;
+only the final step of an email sign-in refuses. The full flow is
+covered by mocked tests (`test/privy.test.js`) — no live Privy calls in
+the suite. One honest caveat: the browser-side SDK calls follow Privy's
+documented js-sdk-core API but have not yet been click-tested live the
+way Eric click-tested Phantom; that's a five-minute check whenever the
+desk is next in front of him, and any fix would be confined to
+`public/app.js`.
+
+## What remains for later milestones
+
+- **Privy live click-test** — the provider is wired and mock-tested
+  (see the Privy section); Eric click-tests the real email flow once,
+  and sets `PRIVY_APP_SECRET` when the desk is deployed.
+- **Dry-run scripted players, Dec 21–27** — the §3.4 gate: scripted
+  interns a–e with planted habits, each producing a real end grade from
+  server-side state; the metrics pack; detector calibration (decision 2).
+  The grade engine and routing they need are built and tested here.
+- **The 14-day volatility fetch decision** — deferred to the dry run by
+  the adopted spec (only if quiet-week distortion shows up).
+- **League furniture** — the 28-day cycle clock (00:00 America/New_York,
+  Cycle 1 opens Mon Jan 4, 2027), leaderboards, the four divisions.
+- **The store layer** — stores, hiring from the WuRkFoRsE, StOoRcLoSeD.
+- **RemBo market-maker v1** (Verdict Batch #5) — simulated fills with
+  slippage and depth; the desk currently fills at the quoted price.
+- **Pre-trade warnings** — the spec's "feedback at the decision point"
+  (a warning before the trade confirms). Milestone 1 computes findings
+  at execution; the confirm-time preview is a UI milestone.
+- **A real database** behind `lib/store.js`, if the league outgrows a
+  JSON document.

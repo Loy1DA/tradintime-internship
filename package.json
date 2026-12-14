@@ -1,0 +1,1 @@
+{"description":"TradINTime INtuRnShIP league app — Milestone 1: server-side foundation + grade engine. Paper trading only; no real money, no execution.","engines":{"node":">=18"},"name":"internship-build","private":true,"scripts":{"start":"node server.js","test":"node test/run-all.js"},"type":"commonjs","version":"0.1.0"}

@@ -1,0 +1,25 @@
+'use strict';
+/** Runs the whole suite: node test/run-all.js  (or: npm test) */
+const suites = [
+  require('./auth.test'),
+  require('./trades.test'),
+  require('./detectors.test'),
+  require('./grade.test'),
+  require('./privy.test'),
+  require('./market-chain.test'),
+  require('./wallet-data.test'),
+  require('./safety.test'),
+  require('./trade-modal.test'),
+];
+
+(async () => {
+  let passed = 0;
+  let failed = 0;
+  for (const suite of suites) {
+    const r = await suite.run();
+    passed += r.passed;
+    failed += r.failed;
+  }
+  console.log(`\nTOTAL: ${passed} passed, ${failed} failed`);
+  if (failed > 0) process.exit(1);
+})().catch((err) => { console.error(err); process.exit(1); });
