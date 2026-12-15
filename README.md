@@ -37,7 +37,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 996 checks, all must pass, no live API key needed
+npm test                    # 1229 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -124,6 +124,15 @@ this repo was built inside the 1–15 Dec window:
   the disciplined player scoring 100 and passing, the FOMO player
   scoring 80 and failing on one zero input (Dec 13)
 - Deployment to Render and live verification of every lane (Dec 13)
+- The Tier 0 baseline (Dec 15): the already-fetched data surfaced
+  (real OHLCV candles off the history lane's existing fetch, the
+  full report's depth and complete flag list), a real candle chart
+  with the intern's own trades marked on it, the plan-execution
+  engine, watchlist + poller-based alerts, the launch board's
+  lifecycle states, the token due-diligence panel, the speed &
+  honesty pack (paper-fill slippage, journal + CSV/JSON export,
+  Fear & Greed meter, unrealised PnL), and the env-gated Solana
+  Tracker and Birdeye lanes — wired key-ready, absent without keys
 
 ### Screenshots
 
@@ -177,7 +186,12 @@ and Alchemy configured failover lanes, not yet exercised — and with
 none set, wallet reads run on the Solana public RPC alone) ·
 `RUGCHECK_API_KEY` (optional — the badge lane runs keyless without it) ·
 `GOPLUS_API_KEY` (optional — the GoPlus lane runs keyless on the open
-Solana beta endpoint without it; when set, it rides as a Bearer token).
+Solana beta endpoint without it; when set, it rides as a Bearer token) ·
+`SOLANA_TRACKER_API_KEY` / `BIRDEYE_API_KEY` (optional — the env-gated
+diligence/candle lanes of the Tier 0 baseline; neither is set in
+production, and an unconfigured lane is never called) ·
+`TELEGRAM_BOT_TOKEN` (optional — direct Telegram alert delivery, only
+when a trader also sets their chat id).
 
 Market data is a provider chain (Workstream B, step 1): Jupiter →
 DexScreener → CoinGecko, first healthy answer wins, and every
@@ -234,13 +248,72 @@ they still hold — fetched only when a ticket opens for that token,
 on the same six-hour cache, advisory like everything else on the
 ticket.
 
+## The Tier 0 baseline (2026-12-15)
+
+The desk's working tools, all built on lanes the app already ran:
+
+- **A real chart.** The token view renders candles (the vendored
+  Lightweight Charts 4.2.3 — a static file, still zero npm
+  dependencies) from the history lane's per-pool OHLCV — the fetch
+  the desk already made for sparklines — with the intern's own
+  opens and closes marked on it from the ledger. Candles derived
+  rather than read are labeled derived.
+- **The plan executes.** Take-profit and stop-loss closes fire when
+  the current price crosses the frozen plan, stamped with their
+  trigger; trailing stops ride the position's observed peak less
+  the plan's give-back; limit orders rest until the price reaches
+  them; DCA schedules buy on their interval. Every engine fill goes
+  through the desk's own serialized trade paths — same snapshot,
+  same detectors, same append-only ledger. Order and schedule
+  creation is season-gated like any open; plan exits are closes,
+  and closes are never gated, so an operator's exits execute
+  pre-season while a regular user's orders simply keep resting.
+- **Watchlist + alerts.** A star list on the account, and a
+  poller-based alert engine sampling the prices the market provider
+  already serves: price-move and price-cross rules, plus
+  wallet-activity on the trader's own proven wallet (a signature
+  cursor read through the wallet lane). Delivery is in-app always;
+  a webhook fires only when the trader sets a URL (the payload
+  carries a `telegram: { text }` field a bot relay can forward);
+  direct Telegram only when the server carries TELEGRAM_BOT_TOKEN
+  and the trader sets a chat id. Each feed item records how it was
+  delivered (`deliveredVia`). No Helius webhooks: wallet events are
+  polled, and the code says so.
+- **The launch board's lifecycle.** New-launch rows carry a
+  lifecycle state read off the pair itself — new / almost-bonded /
+  graduated — each with its basis stated on the row, and the board
+  filters on it; pairless rows stay view-only.
+- **The due-diligence panel.** One composed read per token:
+  GoPlus holder concentration and its full flag list, RugCheck's
+  LP lock and full risk list, the insider-network facts, and dev
+  history — the mint authority and the other tokens it created,
+  read through the wallet lane's DAS (or the renounced fact
+  instead). Every section degrades to null on its own; nothing is
+  guessed, and the panel names each number's source. Solana
+  Tracker's labelled classes join the panel when its key is
+  configured.
+- **The speed & honesty pack.** Paper fills carry a
+  liquidity-based slippage haircut, recorded on the trade as
+  `slippagePct` and shown in the journal; the player's ledger is
+  downloadable as CSV or JSON, built from the same records the
+  journal shows; the keyless Fear & Greed index rides the desk
+  labeled with its own classification (a stale read is marked as
+  the last good read); open positions show unrealised PnL;
+  preset-size buys and hotkeys round out the ticket.
+- **Two env-gated lanes, key-ready.** `SOLANA_TRACKER_API_KEY`
+  arms the Solana Tracker lane (labelled wallet classes for the
+  diligence panel); `BIRDEYE_API_KEY` arms the Birdeye candle lane
+  (OHLCV when GeckoTerminal has none). Neither key is set in
+  production today; unconfigured, a lane is never called and its
+  absence stays absence — health names each lane's state.
+
 ## Tests
 
 ```bash
-npm test                  # 996 checks, all must pass, NO live API key needed
+npm test                  # 1229 checks, all must pass, NO live API key needed
 ```
 
-Twenty suites (plain Node, zero dependencies, every check
+Twenty-seven suites (plain Node, zero dependencies, every check
 named): `auth` (challenge/verify/session, every failure code, replay and
 expiry, the unconfigured-Privy stub), `trades` (execution and cash math, frozen
 snapshots, append-only records, persistence, the HTTP wiring end to end),
@@ -331,7 +404,35 @@ every route behaves as before; set, pages and static files answer
 with the closed-store page, API routes refuse with a human error,
 health and the token-gated operator routes stay exempt under their
 own checks, a wrong code is refused with a human sentence, and the
-right code sets the 30-day cookie the real site then serves).
+right code sets the 30-day cookie the real site then serves),
+`surface` (the surfacing pass: the history lane's OHLCV read as real
+candles with derived candles labeled derived, the full-report read
+carrying depth and the complete flag list, launch rows carrying
+their lifecycle with its basis stated, pairless rows staying
+view-only), `orders` (the plan-execution engine: take-profit /
+stop-loss closes stamped with their trigger, trailing stops off
+the observed peak, limit fills at or under the limit, DCA runs on
+schedule; creation refused pre-season for regular users while plan
+exits still execute; every engine fill a ledger trade through the
+desk's serialized paths), `alerts` (the poller-based alert engine:
+price-move and price-cross rules firing off the sample series,
+wallet-activity off the proven wallet's signature cursor, and
+deliveredVia honesty — in-app always, webhook only when set,
+telegram only when token and chat id both exist), `diligence`
+(the composed token read: GoPlus concentration and full flags,
+RugCheck LP lock and full risk list, insider facts, dev history
+through DAS, each section degrading to null rather than a guess,
+mint resolution through the verified index only), `speedpack`
+(paper-fill slippage by liquidity recorded on the trade, the
+journal and its CSV/JSON export carrying the same records, the
+Fear & Greed lane's caching and stale honesty), `baseline-ui`
+(the baseline's desk behaviors in a vm: the chart and its markers
+from the ledger, the watchlist and alert surfaces, the launch
+board's lifecycle labels), and `lanes` (the env-gated Solana
+Tracker and Birdeye lanes: no key → not configured and never
+called, a class the payload does not carry stays null and is
+never derived, Birdeye candles answering when GeckoTerminal has
+none, health naming each lane's state).
 
 ## Architecture
 
@@ -387,8 +488,14 @@ lib/
                            dexscreener.js (DEX pair prices
                            + pair search), geckoterminal.js (the
                            history lane: per-pool hourly OHLCV filling
-                           long-tail sparklines, labeled
-                           sparklineSource), pyth.js (Hermes oracle
+                           long-tail sparklines and the token chart's
+                           candles, labeled
+                           sparklineSource), solanatracker.js
+                           (labelled wallet classes for the diligence
+                           panel — env-gated, off without its key),
+                           birdeye.js (OHLCV when GeckoTerminal has
+                           none — env-gated, off without its key),
+                           pyth.js (Hermes oracle
                            prices for the majors — PARKED, out of the
                            default chain since the Pyth Pro paywall),
                            lane.js (timeout fetch + per-lane health)
@@ -404,6 +511,25 @@ lib/
                            budget discipline; information only, and
                            its disagreement with RugCheck is surfaced,
                            never averaged away
+  orders.js                the plan-execution engine: take-profit /
+                           stop-loss and trailing-stop closes, limit
+                           orders, DCA schedules — fills through the
+                           desk's own serialized trade paths,
+                           season-gated creation, exits never gated
+  alerts.js                the watchlist and the poller-based alert
+                           engine (price-move, price-cross,
+                           wallet-activity on the proven wallet);
+                           in-app delivery always, webhook/Telegram
+                           only where actually configured
+  diligence.js             the token due-diligence read: GoPlus
+                           concentration + full flags, RugCheck LP
+                           lock + full risk list + insider facts, dev
+                           history via DAS, Solana Tracker classes
+                           when keyed — sections degrade to null,
+                           never guesses
+  feargreed.js             the keyless Fear & Greed lane (cached;
+                           a stale read is served marked as the last
+                           good read)
   snapshot.js              the frozen context captured at execution: price,
                            position in the 7-day range, volatility from the
                            HOURLY points in the 7-day sparkline (average
@@ -538,8 +664,9 @@ a human sentence, never the raw code. Covered by
 - **League furniture** — the 28-day cycle clock (00:00 America/New_York,
   Cycle 1 opens Mon Jan 4, 2027), leaderboards, the four divisions.
 - **The store layer** — stores, hiring from the WuRkFoRsE, StOoRcLoSeD.
-- **RemBo market-maker v1** (Verdict Batch #5) — simulated fills with
-  slippage and depth; the desk currently fills at the quoted price.
+- **RemBo market-maker v1** (Verdict Batch #5) — depth-based fills;
+  the desk's paper fills already carry a liquidity-based slippage
+  haircut (Tier 0 baseline), but fills do not yet walk a book.
 - **The Mirror's swap-level grade** — the placement read reports real
   signature-level activity and places every wallet that takes it, but
   the habit grade (and the division sort, and the 10+ opens floor)
