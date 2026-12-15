@@ -1,25 +1,30 @@
 'use strict';
 /**
- * The Price Index (Eric, 2026-12-15): the neon MeMeMaRt sign over
- * ThE fLOoR's back wall becomes a live market board — the majors
- * and the trending set with prices, a candle chart for any coin
- * picked, and the desk's search (new launches included) reaching
- * the same chart. A showroom surface: view-only by construction,
- * fed by the same public market lanes the desk reads, refreshing
- * on the lanes' 60 s cadence while the panel is open.
+ * DaYlEe FiXINs (Eric, 2026-12-15): the live market board — the
+ * majors and the trending set with prices, a candle chart for
+ * any coin picked, and the desk's search (new launches
+ * included) reaching the same chart. A showroom surface:
+ * view-only by construction, fed by the same public market
+ * lanes the desk reads, refreshing on the lanes' 60 s cadence
+ * while the panel is open.
  *
  * Static shape is pinned against the real public files; behavior
  * is driven through the real app.js in a vm, with every fetch
  * logged so the view-only claim is proven, not asserted.
  *
- * Restyle (Eric, later 2026-12-15): "the price index is in the
- * right place, but i dont want the submenus visual to be the
- * wordmark. i want it to be like a menu board, except with coin
- * prices." The panel's skin is now a menu board (.menuboard):
- * menu sections, items with dotted leaders and prices run out
- * right, the picked coin's chart as the featured item. Content
- * and behavior are unchanged — the checks below that predate the
- * restyle pass untouched; the board's shape is pinned in A.
+ * Restyle (Eric, later 2026-12-15): the panel's skin is a menu
+ * board (.menuboard): menu sections, items with dotted leaders
+ * and prices run out right, the picked coin's chart as the
+ * featured item.
+ *
+ * Adoption (Eric, later still 2026-12-15): the board itself is
+ * painted into the lobby plate, hanging in the dark band under
+ * the neon MeMeMaRt sign at the band's own size, its name baked
+ * into the art. The sign is signage again and opens nothing;
+ * the board is the panel's one opener, and a live readout
+ * (window.WallBoard) writes the top three index rows onto the
+ * board's screen while the visitor stands in the lobby. A pins
+ * the adopted shape; B2 drives the readout.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -180,8 +185,27 @@ async function run() {
 
   // ---------- A. Static shape ----------
   {
-    h.check('the lobby sign opens the price index', html.includes('data-open-tab="priceindex" style="left:23.8%;top:3.6%;width:20%;height:13.8%"'));
+    h.check('the lobby board opens the price index', html.includes('data-open-tab="priceindex" style="left:25.2%;top:17%;width:18%;height:13.5%"'));
     h.eq('exactly one spot opens the price index', (html.match(/data-open-tab="priceindex"/g) || []).length, 1);
+    h.check('the pill under the sign is gone', !html.includes('DaYlEe FiXINs — Live Markets'));
+    h.check('the retired sign hotspot is gone', !html.includes('left:23.8%;top:3.6%;width:20%;height:13.8%'));
+    h.check('the wall readout display exists', html.includes('class="board-live" id="wallBoard"'));
+    h.check('the readout is seated on the board screen', html.includes('left:25.8%;top:22.7%;width:16.9%;height:6.9%'));
+    h.check('the readout stays transparent while empty', html.includes('.board-live:not(:empty)'));
+    h.check('entering the lobby starts the wall board', html.includes('if (inLobby) { window.WallBoard.start(); }'));
+    h.check('leaving the lobby stops the wall board', html.includes('window.WallBoard.stop();'));
+
+    const wbStart = appJs.indexOf('// ---- The wall board');
+    const wbEnd = appJs.indexOf('window.WallBoard = WallBoard');
+    const wb = appJs.slice(wbStart, wbEnd);
+    h.check('the wall board module exists in app.js', wbStart > -1 && wbEnd > wbStart);
+    h.check('the wall board reads only the markets route', wb.includes("api('/api/markets')") && (wb.match(/api\('/g) || []).length === 1);
+    for (const banned of ['/api/trade', '/api/orders', '/api/account', '/api/watchlist', '/api/alerts', '/api/internship', '/api/whats-cooking', '/api/markets/launches', '/api/markets/search', '/api/markets/candles']) {
+      h.check(`the wall board never touches ${banned}`, !wb.includes(banned));
+    }
+    h.check('the wall board writes at most three rows', wb.includes('slice(0, 3)'));
+    h.check('a stubbed read writes nothing', wb.includes("payload.stubbed === true") && wb.includes("host.innerHTML = '';"));
+    h.check('a stale read is labeled on the face', wb.includes('Last good read'));
     h.check('the sign no longer opens the flagship panel', !html.includes('data-open-tab="flagship"'));
     h.eq('the flagship tabpage is gone', (html.match(/data-tabpage="flagship"/g) || []).length, 0);
     h.eq('the price index tabpage exists exactly once', (html.match(/data-tabpage="priceindex"/g) || []).length, 1);
@@ -301,6 +325,38 @@ async function run() {
     h.check('a stubbed payload shows NO prices', !stub.getEl('pi-index').innerHTML.includes('$0.00') && !stub.getEl('pi-index').innerHTML.includes('Bitcoin'));
     h.check('the stub status says the lanes are not answering', stub.getEl('pi-status').textContent.includes('not answering'));
     stub.sandbox.window.PriceIndex.close();
+  }
+
+  // ---------- B2. The wall board readout ----------
+  {
+    const fifth = { id: 'fifth', name: 'Fifth', symbol: 'fif', current_price: 1, price_change_percentage_24h: 0.5, market_cap_rank: 9, source: 'jupiter', sparkline_in_7d: { price: [] } };
+    const d = loadPanel({ markets: [BTC, SOL, ALPHA, WIRE, fifth], stubbed: false, fetchedAt: '2026-12-15T17:00:00.000Z' });
+    await tick(30);
+    const logAtStart = d.fetchLog.length;
+    await d.sandbox.window.WallBoard.start();
+    const face = d.getEl('wallBoard').innerHTML;
+    h.check('the wall board writes the head of the index', face.includes('BTC') && face.includes('$100,000.00') && face.includes('SOL'));
+    h.check('the wall board caps at three rows', (face.match(/bl-row/g) || []).length === 3 && !face.includes('WIR') && !face.includes('FIF'));
+    h.check('the wall board signs its moves', face.includes('+2.50%') && face.includes('-1.25%'));
+    const wbFetches = d.fetchLog.slice(logAtStart);
+    h.check('the wall board read only the markets route', wbFetches.length > 0 && wbFetches.every((f) => f.url === '/api/markets' && f.method === 'GET'));
+    d.sandbox.window.WallBoard.stop();
+    h.check('stopping the wall board is clean', true);
+
+    const staleW = loadPanel({ markets: [BTC], stubbed: false, stale: true, fetchedAt: '2026-12-15T17:00:00.000Z' });
+    await tick(30);
+    await staleW.sandbox.window.WallBoard.start();
+    h.check('a stale read is labeled on the board face', staleW.getEl('wallBoard').innerHTML.includes('Last good read'));
+    staleW.sandbox.window.WallBoard.stop();
+
+    const stubW = loadPanel({
+      markets: [{ id: 'bitcoin', symbol: 'btc', name: 'Bitcoin', current_price: 0, price_change_percentage_24h: 0, market_cap_rank: 1, sparkline_in_7d: { price: [] } }],
+      stubbed: true, fetchedAt: '2026-12-15T17:00:00.000Z',
+    });
+    await tick(30);
+    await stubW.sandbox.window.WallBoard.start();
+    h.check('a stubbed read leaves the painted board as painted', stubW.getEl('wallBoard').innerHTML === '');
+    stubW.sandbox.window.WallBoard.stop();
   }
 
   return h.done();

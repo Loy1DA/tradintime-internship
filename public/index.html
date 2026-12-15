@@ -210,6 +210,46 @@
     text-shadow:0 0 7px rgba(255,150,30,.8),0 0 2px rgba(255,190,80,.9);
     white-space:nowrap;
   }
+  /* The live readout on the lobby's DaYlEe FiXINs board — the
+     board hangs in the dark band under the neon MeMeMaRt sign,
+     its name baked into the plate, and this display writes the
+     head of the same /api/markets read the panel carries onto
+     the board's screen: the top three index rows in the site's
+     own hand — cream rows on the dark glass, the symbol in
+     amber, the price run out right like a menu's, the move in
+     the Ma green or the fall red. Seated inside the board's
+     screen, over its painted rows (grounded on the plate: the
+     board's frame spans x 25.2–43.2%, y 17.0–30.5%; the painted
+     rows run x 25.9–42.2%, y 23.0–29.2%). While the display is
+     empty — a stubbed read writes nothing — it is transparent
+     and the painted board shows as painted; once live rows land
+     it takes the screen's own dark navy so the live writing
+     reads clean over the painted placeholder rows. It is a
+     display, not a control — no tap: the whole board is the
+     spot, and the spot opens the panel. */
+  .board-live{
+    position:absolute;z-index:1;
+    left:25.8%;top:22.7%;width:16.9%;height:6.9%;
+    display:flex;flex-direction:column;justify-content:space-evenly;
+    padding:.1em .35em;box-sizing:border-box;
+    pointer-events:none;user-select:none;
+    font-weight:800;letter-spacing:.02em;
+  }
+  .board-live:not(:empty){background:rgba(14,22,37,.93)}
+  .board-live .bl-row{
+    display:flex;align-items:baseline;gap:.35em;
+    color:#fdf3d3;font-size:.46vw;font-size:.44cqw;line-height:1.05;white-space:nowrap;
+    text-shadow:0 0 5px rgba(255,170,50,.35);
+  }
+  .board-live .bl-sym{color:#ffb02e}
+  .board-live .bl-price{margin-left:auto;font-variant-numeric:tabular-nums}
+  .board-live .bl-chg{font-variant-numeric:tabular-nums}
+  .board-live .bl-chg.pos{color:#3ddc74}
+  .board-live .bl-chg.neg{color:#ff7a5c}
+  .board-live .bl-stale{
+    color:rgba(253,243,211,.75);font-size:.32vw;font-size:.30cqw;
+    letter-spacing:.18em;text-transform:uppercase;line-height:1;
+  }
   /* The subtitle — home view only, stacked underneath the plate in
      the column flow. It is never positioned over the image: a
      headline line, then the instructions in plainer text below it. */
@@ -1063,21 +1103,21 @@
     <div class="pan-shell">
       <div class="pan-view" data-pan-center="0.45">
     <div class="lobby-stage">
-      <img src="assets/lobby-plate.webp" alt="Inside MeMeMaRt, from just inside the front doors — the neon MeMeMaRt sign over the back wall, three hot-pink chairs along the wall just inside the entrance on the left, a glass prize case on the left wall holding four golden prizes — a golden stocking, a sword and shield, a golden name tag, and a golden runner trophy — over the magazine rack below it, the ThE ShITtEr door on the left wall, the NoT WaNtEd board with its pinned notes and the GrIfToOrS' faces pinned to it as wanted posters, the KoRpUrT BaGcHaIN board — a neon title plaque over the five framed board portraits — and the ImPlOoYeEs OnLy door on the back wall, the round island counter in the middle with the compact WeFuNd MuSeEn refund machine — a small violet-and-teal countertop unit with its name lit on its header sign — sitting on top of its left end, the cigarette rack in its center and one cash register turned around on its right end with YaPpY the cashier standing at it, and a glass display case across its front holding a yellow Lamborghini, a big diamond, a golden receipt, and a rocket, the fully stocked shelves to the right of the island, six Christmas stockings hanging in two rows of three in the upper corners — orange, hot pink and green by the entrance glass on the left, gold, teal and lime over the window on the right — the HaNbOoK kiosk — a free-standing teal pedestal with the glowing handbook tablet on top — standing beside the INtUrNvIeW corner on the right, and beside it, in front of the tall window, a small round table with a neon-orange chair on each side — the INtUrNvIeW corner, with ReEl1 seated in the near chair, the one you interview with." draggable="false">
-      <!-- The neon MeMeMaRt sign over the back wall — the price
-           index (Eric, 2026-12-15): the charts and coin search,
-           displayed live under the sign. One spot, one submenu:
-           the live market board — read-only, like every showroom
-           surface; trading stays at the INtUrNvIeW table. Before
-           this ruling the sign opened a static panel about this
-           store being the flagship; that note now rides at the
-           head of the index panel itself. Grounded on the plate:
-           the sign spans x 24.1–43.5%, y 4.4–16.9%, padded a
-           touch on every side. It hugs the top edge of the plate,
-           so its name tag drops below the region instead of
-           floating off the frame. -->
-      <button type="button" class="hotspot tip-below" data-open-tab="priceindex" style="left:23.8%;top:3.6%;width:20%;height:13.8%" aria-label="The MeMeMaRt sign over ThE fLOoR — DaYlEe FiXINs: live prices, charts and coin search under the sign">
-        <span class="tip">DaYlEe FiXINs — Live Markets</span>
+      <img src="assets/lobby-plate.webp" alt="Inside MeMeMaRt, from just inside the front doors — the neon MeMeMaRt sign over the back wall, with the DaYlEe FiXINs board hanging in the dark band under the sign — a dark screen with its name in chunky cream letters and the day's prices written on it in live rows — three hot-pink chairs along the wall just inside the entrance on the left, a glass prize case on the left wall holding four golden prizes — a golden stocking, a sword and shield, a golden name tag, and a golden runner trophy — over the magazine rack below it, the ThE ShITtEr door on the left wall, the NoT WaNtEd board with its pinned notes and the GrIfToOrS' faces pinned to it as wanted posters, the KoRpUrT BaGcHaIN board — a neon title plaque over the five framed board portraits — and the ImPlOoYeEs OnLy door on the back wall, the round island counter in the middle with the compact WeFuNd MuSeEn refund machine — a small violet-and-teal countertop unit with its name lit on its header sign — sitting on top of its left end, the cigarette rack in its center and one cash register turned around on its right end with YaPpY the cashier standing at it, and a glass display case across its front holding a yellow Lamborghini, a big diamond, a golden receipt, and a rocket, the fully stocked shelves to the right of the island, six Christmas stockings hanging in two rows of three in the upper corners — orange, hot pink and green by the entrance glass on the left, gold, teal and lime over the window on the right — the HaNbOoK kiosk — a free-standing teal pedestal with the glowing handbook tablet on top — standing beside the INtUrNvIeW corner on the right, and beside it, in front of the tall window, a small round table with a neon-orange chair on each side — the INtUrNvIeW corner, with ReEl1 seated in the near chair, the one you interview with." draggable="false">
+      <!-- The DaYlEe FiXINs board in the dark band under the
+           neon MeMeMaRt sign (Eric, 2026-12-15): the board is
+           painted into the plate at the band's own size — the
+           sign above it is signage again and opens nothing — and
+           a live readout (the .board-live display below) writes
+           the top of the index onto the board's screen while the
+           visitor stands in the lobby. One spot, one submenu:
+           the whole board opens the live market board panel —
+           read-only, like every showroom surface; trading stays
+           at the INtUrNvIeW table. Grounded on the plate: the
+           board's frame spans x 25.2–43.2%, y 17.0–30.5%. No
+           name tag: the board's own baked header names it. -->
+      <div class="board-live" id="wallBoard" aria-hidden="true"></div>
+      <button type="button" class="hotspot" data-open-tab="priceindex" style="left:25.2%;top:17%;width:18%;height:13.5%" aria-label="The DaYlEe FiXINs board under the MeMeMaRt sign — live prices, charts and coin search on the board">
       </button>
       <!-- The island countertop itself opens nothing (ruled
            2026-12-14: one item, one submenu — ThE FuNdErALL
@@ -2530,6 +2570,7 @@
         : inLobby ? 'ThE fLOoR — MeMeMaRt'
         : 'ThE PuMpS — MeMeMaRt';
       closePanel();
+      if (window.WallBoard) { if (inLobby) { window.WallBoard.start(); } else { window.WallBoard.stop(); } }
       window.scrollTo(0, 0);
       schedulePanInit(name);
     }

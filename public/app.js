@@ -1603,6 +1603,67 @@ for (const b of document.querySelectorAll('[data-pi-tf]')) {
   });
 }
 
+// ---- The wall board: the live readout on the lobby's
+// DaYlEe FiXINs board (Eric, 2026-12-15). The board is painted
+// into ThE fLOoR's plate — it hangs in the dark band under the
+// neon MeMeMaRt sign, at the band's own size, its name baked
+// into the art — and this writes the head of the same
+// /api/markets read the DaYlEe FiXINs panel carries onto its
+// screen: the top three rows, price and 24h move, while the
+// visitor stands in the lobby, on the lanes' 60 s cadence.
+// The honesty rules are the panel's: a stubbed read writes
+// nothing (the painted board stays as painted rather than
+// inventing prices), and a stale read is labeled on the
+// board's face. View-only by construction: it reads one
+// public route and opens nothing — the board itself is the
+// spot, and the spot opens the panel.
+let wbTimer = null;
+let wbRunning = false;
+
+function wbRender(payload) {
+  const host = $('wallBoard');
+  if (!host) return;
+  if (!payload || payload.stubbed === true) { host.innerHTML = ''; return; }
+  const rows = (payload.markets || []).slice(0, 3);
+  let html = rows.map((r) => {
+    const chg = r.price_change_percentage_24h;
+    const cls = (chg || 0) >= 0 ? 'pos' : 'neg';
+    return `<div class="bl-row"><span class="bl-sym">${esc(String(r.symbol || '').toUpperCase())}</span>` +
+      `<span class="bl-price">${fmtUsd(r.current_price)}</span>` +
+      `<span class="bl-chg ${cls}">${fmtPct(chg)}</span></div>`;
+  }).join('');
+  if (payload.stale === true) html += '<div class="bl-stale">Last good read</div>';
+  host.innerHTML = html;
+}
+
+async function wbTick() {
+  try { wbRender(await api('/api/markets')); }
+  catch { wbRender(null); }
+}
+
+function wbSchedule() {
+  if (wbTimer) clearTimeout(wbTimer);
+  wbTimer = setTimeout(async () => {
+    if (!wbRunning) return;
+    await wbTick();
+    if (wbRunning) wbSchedule();
+  }, PI_POLL_MS);
+}
+
+const WallBoard = {
+  async start() {
+    if (wbRunning) return;
+    wbRunning = true;
+    await wbTick();
+    if (wbRunning) wbSchedule();
+  },
+  stop() {
+    wbRunning = false;
+    if (wbTimer) { clearTimeout(wbTimer); wbTimer = null; }
+  },
+};
+if (typeof window !== 'undefined') window.WallBoard = WallBoard;
+
 // Learn whether Privy is configured (the app id is public) before first render.
 (async () => {
   try {
