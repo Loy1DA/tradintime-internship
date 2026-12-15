@@ -8,7 +8,7 @@ a pass, **TrAdAhOLiCs AnOnNoMuS** and a re-sit on a fail.
 
 Built as a zero-dependency Node service: wallet sign-message proof for
 Phantom, email sign-in with an embedded wallet through Privy, a
-CoinGecko-led market-data chain, and a detector set defined by the
+market-data chain anchored by CoinGecko, and a detector set defined by the
 league's own judging spec. A standalone build in its own repository.
 
 ---
@@ -26,8 +26,9 @@ P&L displayed and never scored — routes the player to **WuRkFoRsE** (the
 league's working tier) or back to **TrAdAhOLiCs AnOnNoMuS** (the academy)
 for a re-sit. Beyond the internship: a 14-rung promotion ladder
 (GuARdOoR → FoUnDoOr), 28-day cycles, and founding-cohort placement for
-Paper Cycle 1 (opens Jan 4, 2027) decided by a Wallet Mirror ticket — a
-wallet's real last-30-days trading, graded by the same habit engine.
+Paper Cycle 1 (opens Jan 4, 2027), to be decided by a placement read — a
+read-only review of a wallet's last 30 days of trading, scored on the
+five habit inputs.
 
 ### Setup
 
@@ -48,8 +49,8 @@ email sign-in fails closed and Phantom sign-in works untouched.
 
 ### How CoinGecko API is used
 
-- `/coins/markets` carries the desk's **top-250 universe** by market cap,
-  behind a 10-minute list cache sized to the Demo plan's 10,000
+- `/coins/markets` carries the top 250 by market cap inside the desk's
+  ~2,600-token universe, behind a 10-minute list cache sized to the Demo plan's 10,000
   calls/month budget; 24h change and 7-day sparklines feed the frozen
   trade snapshots (position in the 7-day range, volatility).
 - CoinGecko is one lane of the three-lane price chain
@@ -67,10 +68,12 @@ email sign-in fails closed and Phantom sign-in works untouched.
   nothing moves), or email via Privy with an embedded Solana wallet
   resolved server-side from the verified access token.
 - **On-chain wallet reads:** `GET /api/wallet/overview` serves the
-  session-proven address's own SOL balance, token holdings (Helius DAS,
-  degrading to plain token-account reads), and recent activity through
-  an RPC failover chain (Helius → QuickNode → Alchemy → Solana public
-  RPC), capped at 30 days / 300 signatures. The address comes from the
+  session-proven address's own SOL balance, token holdings, and recent
+  activity, capped at 30 days / 300 signatures. On the live app these
+  reads run on the Solana public RPC with plain token-account reads;
+  the code also supports Helius DAS holdings and a Helius → QuickNode
+  → Alchemy failover when keys are set (none are set in production).
+  The address comes from the
   proof, never from the request — a session can only read its own wallet.
 - **Token risk:** RugCheck reports are resolved per Solana mint and
   attached only through a verified mint (the Jupiter token index plus an
@@ -113,9 +116,9 @@ this repo was built inside the 1–15 Dec window:
   in production), the GeckoTerminal history lane for long-tail
   sparklines, and GoPlus as a second safety voice beside RugCheck
   (Dec 14)
-- A compressed-clock rehearsal of the full internship: five scripted
-  players producing real end grades from real recorded trades, books
-  reconciling to the cent (Dec 13)
+- A compressed-clock rehearsal of the full internship: scripted
+  players run through the grade engine — the disciplined intern
+  passing at 100, the FOMO intern failing on one zero input (Dec 13)
 - Deployment to Render and live verification of every lane (Dec 13)
 
 ### Screenshots
@@ -141,8 +144,6 @@ Governing documents:
   inputs × 20 = 100, pass at 60, no single input at zero, best-of-first-three
   window, mechanical bars as the objective floor, live notebook, grade at
   the end, fail → TA + re-sit, pass → WuRkFoRsE.
-
-(All three live in `~/workspace/goals/tradintime-launch/files/`.)
 
 ## Run it
 
@@ -228,7 +229,7 @@ endpoint works keyless.
 npm test                  # 683 checks, all must pass, NO live API key needed
 ```
 
-Eight suites (plain Node, zero dependencies, every check
+Thirteen suites (plain Node, zero dependencies, every check
 named): `auth` (challenge/verify/session, every failure code, replay and
 expiry, the unconfigured-Privy stub), `trades` (execution and cash math, frozen
 snapshots, append-only records, persistence, the HTTP wiring end to end),
@@ -262,7 +263,18 @@ session can only ever read its own proven address), and `safety`
 namesake regression, where a fake "Bitcoin" is never even asked
 about — the six-hour cache and its stale marking, the 404 absence,
 the per-pass lookup cap, and the outage proof over HTTP: badges
-absent, the trade still executes).
+absent, the trade still executes), `trade-modal` (the trade-ticket
+reset: the ticket clears size/target/stop on every open, so a second
+buy never inherits the previous ticket's plan), `stations` (the
+two-station structure: the working surface — sign-in, markets,
+trades, positions, wallet, notebook — lives only in the INtUrNvIeW
+panel, and standing, finalize, grade reveal and re-sit live only in
+RemBo's Console — no surface in two places), `backups` (state
+snapshots: atomic copies of valid state only, bounded rotation per
+kind, the hourly/daily scheduler, a corrupt file still refusing to
+boot, and the token-gated state-export route), and `static` (static
+file serving: the store's .webp plates go out as image/webp, checked
+against the content-type the real server actually sends).
 
 ## Architecture
 
@@ -434,10 +446,10 @@ desk is next in front of him, and any fix would be confined to
 - **Privy live click-test** — the provider is wired and mock-tested
   (see the Privy section); Eric click-tests the real email flow once,
   and sets `PRIVY_APP_SECRET` when the desk is deployed.
-- **Dry-run scripted players, Dec 21–27** — the §3.4 gate: scripted
-  interns a–e with planted habits, each producing a real end grade from
-  server-side state; the metrics pack; detector calibration (decision 2).
-  The grade engine and routing they need are built and tested here.
+- **Detector calibration against the Dec 13 rehearsal results** — the
+  scripted players' planted-habit outcomes are the calibration input
+  for the point values in decision 2. The grade engine and routing
+  they exercise are built and tested here.
 - **The 14-day volatility fetch decision** — deferred to the dry run by
   the adopted spec (only if quiet-week distortion shows up).
 - **League furniture** — the 28-day cycle clock (00:00 America/New_York,
