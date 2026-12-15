@@ -1517,6 +1517,29 @@
               <div id="closed-positions"><p class="muted">Nothing closed yet.</p></div>
             </section>
 
+            <section id="orders-panel" class="card hidden">
+              <h3>Orders &amp; schedules <span class="muted">(the plan, working while you don't)</span></h3>
+              <div id="orders-body">
+                <h4>Rest a limit buy</h4>
+                <div class="row">
+                  <label>Token <select id="ord-coin"></select></label>
+                  <label>Size (paper $) <input id="ord-size" type="number" min="1" step="any"></label>
+                  <label>Limit price ($) <input id="ord-limit" type="number" min="0" step="any"></label>
+                  <button id="ord-create" type="button">Place limit buy</button>
+                </div>
+                <div id="orders-list"><p class="muted">No orders yet.</p></div>
+                <h4>DCA — buy on a schedule</h4>
+                <div class="row">
+                  <label>Token <select id="dca-coin"></select></label>
+                  <label>Size (paper $) <input id="dca-size" type="number" min="1" step="any"></label>
+                  <label>Every (hours) <input id="dca-interval" type="number" min="1" step="any" value="24"></label>
+                  <label>Runs <input id="dca-runs" type="number" min="1" max="500" step="1" value="10"></label>
+                  <button id="dca-create" type="button">Start DCA</button>
+                </div>
+                <div id="dca-list"><p class="muted">No schedules yet.</p></div>
+              </div>
+            </section>
+
             <section id="mirror-panel" class="card hidden">
               <h3>The Wallet Mirror <span class="muted">(your placement read)</span></h3>
               <div id="mirror-body">
@@ -2149,7 +2172,8 @@
     <label>Size (paper $) <input id="tm-size" type="number" min="1" step="any"></label>
     <label>Target % (gain) <input id="tm-target" type="number" min="0" step="any" placeholder="e.g. 20"></label>
     <label>Stop % (loss) <input id="tm-stop" type="number" min="0" step="any" placeholder="e.g. 10"></label>
-    <p class="muted">Target and stop are set <em>before</em> entry — that's the plan your grade reads.</p>
+    <label>Trailing stop % (give-back from the peak) <input id="tm-trail" type="number" min="0" step="any" placeholder="optional"></label>
+    <p class="muted">Target and stop are set <em>before</em> entry — that's the plan your grade reads. And the plan <em>executes</em>: when the price reaches your target or stop, the desk sells for you and the record says which fired.</p>
     <div id="tm-risk"></div>
     <div id="tm-flags"></div>
     <p class="muted">Market data provided by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a></p>

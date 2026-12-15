@@ -95,6 +95,7 @@ const { createBackupScheduler, snapshotBeforeMigration } = require('./lib/backup
 const { createMarketData } = require('./lib/marketdata');
 const { createDesk } = require('./lib/desk');
 const { createInternship } = require('./lib/internship');
+const { createPlanEngine } = require('./lib/orders');
 const { createSeasonGate } = require('./lib/season');
 const { createMirror } = require('./lib/wallet/mirror');
 const { createAccessGate } = require('./lib/access');
@@ -201,6 +202,11 @@ function buildApp({
   // gate is ever silently off.
   const seasonGate = createSeasonGate({ now, ...(season || {}) });
   const desk = createDesk({ store, market, now, season: seasonGate });
+  // The plan-execution engine (lib/orders.js): executing TP/SL,
+  // trailing stops, limit orders, DCA schedules. Built here and
+  // SWEPT by the main entrypoint's interval — buildApp itself arms
+  // no timers, so tests drive tick() by hand.
+  const orders = createPlanEngine({ store, desk, market, now, season: seasonGate });
   const internship = createInternship({ store, desk, now, season: seasonGate });
   const wallet = createWalletData({ ...resolveWalletDataConfig(walletData), now });
   const mirror = createMirror({ wallet, now });
@@ -210,7 +216,7 @@ function buildApp({
   // daily rotations. It is only STARTED by the main entrypoint —
   // tests build apps freely without arming timers.
   const backups = dataFile ? createBackupScheduler({ file: dataFile, now }) : null;
-  return { proofs, providers, store, market, desk, internship, wallet, mirror, season: seasonGate, safety: safetyLane, dataFile, backups };
+  return { proofs, providers, store, market, desk, internship, wallet, mirror, season: seasonGate, safety: safetyLane, orders, dataFile, backups };
 }
 
 function readCookie(req, name) {
@@ -552,6 +558,37 @@ function createServer(app) {
         const record = await app.desk.openTrade(address, body);
         return send(res, 200, { record });
       }
+      if (p === '/api/orders' && req.method === 'GET') {
+        const address = gate(req, res); if (!address) return;
+        const account = app.store.accountFor(address);
+        return send(res, 200, { orders: account.orders, dcaSchedules: account.dcaSchedules });
+      }
+      if (p === '/api/orders' && req.method === 'POST') {
+        // A resting limit buy (baseline block 3). Creation is
+        // season-gated inside the engine — placing is starting.
+        const address = gate(req, res); if (!address) return;
+        const body = await readJson(req);
+        const order = app.orders.createOrder(address, body);
+        return send(res, 200, { order });
+      }
+      if (p === '/api/orders/cancel' && req.method === 'POST') {
+        const address = gate(req, res); if (!address) return;
+        const body = await readJson(req);
+        const order = app.orders.cancelOrder(address, String(body.orderId || ''));
+        return send(res, 200, { order });
+      }
+      if (p === '/api/dca' && req.method === 'POST') {
+        const address = gate(req, res); if (!address) return;
+        const body = await readJson(req);
+        const schedule = app.orders.createDca(address, body);
+        return send(res, 200, { schedule });
+      }
+      if (p === '/api/dca/cancel' && req.method === 'POST') {
+        const address = gate(req, res); if (!address) return;
+        const body = await readJson(req);
+        const schedule = app.orders.cancelDca(address, String(body.dcaId || ''));
+        return send(res, 200, { schedule });
+      }
       if (p === '/api/trade/close' && req.method === 'POST') {
         const address = gate(req, res); if (!address) return;
         const body = await readJson(req);
@@ -603,7 +640,17 @@ if (require.main === module) {
     console.log(`Market data: ${app.market.kind}; wallet providers: ${app.providers.list().join(', ')}`);
   });
   if (app.backups) app.backups.start();
+  // The automation sweep: plans execute, limit orders fill, DCA
+  // runs land, alerts fire — every 30 s, against live prices.
+  // Started only here (never by buildApp), so the suite drives
+  // the engines' tick() by hand and no test arms a timer.
+  const sweep = setInterval(() => {
+    app.orders.tick().catch((err) => console.error('plan engine sweep failed', err));
+    if (app.alerts) app.alerts.tick().catch((err) => console.error('alert engine sweep failed', err));
+  }, 30_000);
+  if (sweep.unref) sweep.unref();
   process.on('SIGTERM', () => {
+    clearInterval(sweep);
     if (app.backups) app.backups.stop();
     server.close(() => process.exit(0));
   });

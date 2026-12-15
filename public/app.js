@@ -108,6 +108,7 @@ async function refresh() {
   markets = payload.markets || [];
   renderAccount(); renderMarkets(); renderNotebook(); renderWallet(); renderClosed();
   renderSeasonBanner();
+  renderOrders();
 }
 
 /**
@@ -163,6 +164,7 @@ function renderAuth() {
   if (address) $('privy-box').classList.add('hidden');
   $('logout-btn').classList.toggle('hidden', !address);
   $('account-panel').classList.toggle('hidden', !address);
+  $('orders-panel').classList.toggle('hidden', !address);
   $('mirror-panel').classList.toggle('hidden', !address);
   $('wallet-section').classList.toggle('hidden', !address);
   $('notebook-panel').classList.toggle('hidden', !address);
@@ -271,7 +273,7 @@ function renderAccount() {
   // the only difference, and the server validates it the same way.
   $('positions').innerHTML = pos.length ? `<table><tr><th>Token</th><th>Qty</th><th>Entry</th><th>Plan</th><th>Sell</th></tr>${pos.map((p) => `
     <tr><td>${esc(p.name)} (${esc(String(p.symbol).toUpperCase())})</td><td>${p.qty.toFixed(4)}</td><td>${fmtUsd(p.entryPrice)}</td>
-    <td>${p.plan ? `target ${p.plan.targetPct != null ? fmtPct(p.plan.targetPct * 100 / 100 * 100) : '—'}, stop ${p.plan.stopPct != null ? fmtPct(p.plan.stopPct * 100) : '—'}` : 'no plan'}</td>
+    <td>${p.plan ? `target ${p.plan.targetPct != null ? fmtPct(p.plan.targetPct * 100) : '—'}, stop ${p.plan.stopPct != null ? fmtPct(p.plan.stopPct * 100) : '—'}${p.plan.trailingStopPct != null ? `, trail ${fmtPct(p.plan.trailingStopPct * 100)}${p.peakPrice != null ? ` (peak ${fmtUsd(p.peakPrice)})` : ''}` : ''}` : 'no plan'}</td>
     <td><span class="row">${[25, 50, 75].map((pct) => `<button data-close="${p.id}" data-pct="${pct}">${pct}%</button>`).join(' ')}
     <button data-close="${p.id}" data-pct="100">All</button>
     <input class="sell-custom" id="sell-custom-${p.id}" type="number" min="1" max="100" step="1" placeholder="%">
@@ -690,6 +692,7 @@ function openTradeBox(coinId) {
   $('tm-size').value = '';
   $('tm-target').value = '';
   $('tm-stop').value = '';
+  $('tm-trail').value = '';
   $('tm-title').textContent = `Buy ${tradeCoin.name} @ ${fmtUsd(tradeCoin.current_price)}`;
   // The risk badge shows BEFORE confirm — the last honest moment to
   // see it. It never disables the trade; knowing is the point.
@@ -751,6 +754,7 @@ async function previewFlags() {
     sizeUsd: Number($('tm-size').value) || 0,
     targetPct: $('tm-target').value === '' ? null : Number($('tm-target').value) / 100,
     stopPct: $('tm-stop').value === '' ? null : Number($('tm-stop').value) / 100,
+    trailingStopPct: $('tm-trail').value === '' ? null : Number($('tm-trail').value) / 100,
   };
   try {
     const r = await api('/api/trade/preview', { method: 'POST', body: JSON.stringify(body) });
@@ -868,13 +872,14 @@ $('tm-cancel').addEventListener('click', () => $('trade-modal').classList.add('h
 $('trade-modal').addEventListener('click', (e) => {
   if (e && e.target === $('trade-modal')) $('trade-modal').classList.add('hidden');
 });
-for (const id of ['tm-size', 'tm-target', 'tm-stop']) $(id).addEventListener('input', schedulePreview);
+for (const id of ['tm-size', 'tm-target', 'tm-stop', 'tm-trail']) $(id).addEventListener('input', schedulePreview);
 $('tm-confirm').addEventListener('click', async () => {
   const sizeUsd = Number($('tm-size').value);
   const t = $('tm-target').value === '' ? null : Number($('tm-target').value) / 100;
   const s = $('tm-stop').value === '' ? null : Number($('tm-stop').value) / 100;
+  const trail = $('tm-trail').value === '' ? null : Number($('tm-trail').value) / 100;
   try {
-    const r = await api('/api/trade/open', { method: 'POST', body: JSON.stringify({ coinId: tradeCoin.id, sizeUsd, targetPct: t, stopPct: s }) });
+    const r = await api('/api/trade/open', { method: 'POST', body: JSON.stringify({ coinId: tradeCoin.id, sizeUsd, targetPct: t, stopPct: s, trailingStopPct: trail }) });
     // A placed buy closes the ticket and returns the trader to the
     // desk, new position on it (Eric, 2026-12-15: "when you buy,
     // the window stays"). The open's findings live in the notebook
@@ -932,6 +937,72 @@ $('launches-toggle').addEventListener('click', async () => {
   marketMode = 'launches';
   if (detailCoinId) backToMarkets();
   if (address) renderMarkets();
+});
+
+// ---- Orders & DCA (baseline block 3): the plan, working ----
+// Resting limit buys and DCA schedules live server-side and are
+// executed by the plan engine against live prices; this panel is
+// only their window. Creation is season-gated server-side — the
+// refusal arrives as the gate's own sentence.
+async function renderOrders() {
+  if (!address) return;
+  const coinOptions = markets.filter((m) => !m.viewOnly)
+    .map((m) => `<option value="${esc(m.id)}">${esc(m.name)} (${esc(String(m.symbol || '').toUpperCase())})</option>`).join('');
+  for (const sel of [$('ord-coin'), $('dca-coin')]) {
+    if (!sel) continue;
+    const keep = sel.value;
+    sel.innerHTML = coinOptions;
+    if (keep) sel.value = keep;
+  }
+  let data;
+  try { data = await api('/api/orders'); } catch { return; }
+  const orders = (data.orders || []).slice().reverse();
+  $('orders-list').innerHTML = orders.length ? `<table><tr><th>Token</th><th>Size</th><th>Limit</th><th>Status</th><th></th></tr>${orders.map((o) => `
+    <tr><td>${esc(o.coinId)}</td><td>${fmtUsd(o.sizeUsd)}</td><td>${fmtUsd(o.limitPrice)}</td>
+    <td>${esc(o.status)}${o.status === 'filled' ? ' ✓' : ''}${o.lastError ? ` <span class="muted">(last try: ${esc(o.lastError)})</span>` : ''}</td>
+    <td>${o.status === 'resting' ? `<button data-cancel-order="${esc(o.id)}">Cancel</button>` : ''}</td></tr>`).join('')}</table>`
+    : '<p class="muted">No orders yet.</p>';
+  const dcas = (data.dcaSchedules || []).slice().reverse();
+  $('dca-list').innerHTML = dcas.length ? `<table><tr><th>Token</th><th>Size</th><th>Every</th><th>Runs</th><th>Status</th><th></th></tr>${dcas.map((d) => `
+    <tr><td>${esc(d.coinId)}</td><td>${fmtUsd(d.sizeUsd)}</td><td>${Math.round(d.intervalMs / 3600000 * 10) / 10}h</td>
+    <td>${d.runsDone} / ${d.runsTotal}</td>
+    <td>${esc(d.status)}${d.lastError ? ` <span class="muted">(last run: ${esc(d.lastError)})</span>` : ''}</td>
+    <td>${d.status === 'active' ? `<button data-cancel-dca="${esc(d.id)}">Cancel</button>` : ''}</td></tr>`).join('')}</table>`
+    : '<p class="muted">No schedules yet.</p>';
+  for (const b of document.querySelectorAll('[data-cancel-order]')) {
+    b.addEventListener('click', async () => {
+      try { await api('/api/orders/cancel', { method: 'POST', body: JSON.stringify({ orderId: b.dataset.cancelOrder }) }); await renderOrders(); }
+      catch (e) { alert(e.message); }
+    });
+  }
+  for (const b of document.querySelectorAll('[data-cancel-dca]')) {
+    b.addEventListener('click', async () => {
+      try { await api('/api/dca/cancel', { method: 'POST', body: JSON.stringify({ dcaId: b.dataset.cancelDca }) }); await renderOrders(); }
+      catch (e) { alert(e.message); }
+    });
+  }
+}
+
+$('ord-create').addEventListener('click', async () => {
+  try {
+    await api('/api/orders', {
+      method: 'POST',
+      body: JSON.stringify({ coinId: $('ord-coin').value, sizeUsd: Number($('ord-size').value), limitPrice: Number($('ord-limit').value) }),
+    });
+    await renderOrders();
+  } catch (e) { alert(e.message); }
+});
+$('dca-create').addEventListener('click', async () => {
+  try {
+    await api('/api/dca', {
+      method: 'POST',
+      body: JSON.stringify({
+        coinId: $('dca-coin').value, sizeUsd: Number($('dca-size').value),
+        intervalHours: Number($('dca-interval').value), runs: Number($('dca-runs').value),
+      }),
+    });
+    await renderOrders();
+  } catch (e) { alert(e.message); }
 });
 
 // ---- The Wallet Mirror: the placement read, at the table ----
