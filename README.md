@@ -37,7 +37,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 734 checks, all must pass, no live API key needed
+npm test                    # 761 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -232,13 +232,20 @@ endpoint works keyless.
 ## Tests
 
 ```bash
-npm test                  # 734 checks, all must pass, NO live API key needed
+npm test                  # 761 checks, all must pass, NO live API key needed
 ```
 
-Fifteen suites (plain Node, zero dependencies, every check
+Sixteen suites (plain Node, zero dependencies, every check
 named): `auth` (challenge/verify/session, every failure code, replay and
 expiry, the unconfigured-Privy stub), `trades` (execution and cash math, frozen
 snapshots, append-only records, persistence, the HTTP wiring end to end),
+`trade-races` (two money-moving requests in flight together: a doubled
+sell-all settles exactly once and the duplicate is refused with a human
+reason, concurrent partial + full sales settle only what is held, a
+post-sale retry is refused, concurrent oversize opens cannot overdraw,
+and distinct concurrent sales all land — the regression for the live
+double-sell of 2026-12-15, where a $7,500 position was credited twice
+before the desk serialized money moves per account),
 `detectors` (every detector family firing and staying silent, graded
 severity, the risk bands, plan fidelity), `grade` (scripted players: the
 disciplined intern passes; the reckless intern fails by total; the FOMO

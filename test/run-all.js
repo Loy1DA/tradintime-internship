@@ -3,6 +3,7 @@
 const suites = [
   require('./auth.test'),
   require('./trades.test'),
+  require('./trade-races.test'),
   require('./detectors.test'),
   require('./grade.test'),
   require('./privy.test'),

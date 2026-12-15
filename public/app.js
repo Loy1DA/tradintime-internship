@@ -223,11 +223,19 @@ function renderAccount() {
     : '<p class="muted">No open positions.</p>';
   for (const b of document.querySelectorAll('[data-close]')) {
     b.addEventListener('click', async () => {
+      // One sale per position at a time: a close takes seconds to price,
+      // and a second tap while it is in flight used to send a second
+      // sale of the same position. The server now serializes sales per
+      // account and refuses a repeat — this guard keeps the extra tap
+      // from ever leaving the page.
+      const siblings = document.querySelectorAll(`[data-close="${b.dataset.close}"]`);
+      siblings.forEach((x) => { x.disabled = true; });
       try {
         const r = await api('/api/trade/close', { method: 'POST', body: JSON.stringify({ positionId: b.dataset.close, sellPct: Number(b.dataset.pct) }) });
         showFindings(r.record.findings, 'Close recorded');
         await refresh();
       } catch (e) { alert(e.message); }
+      finally { siblings.forEach((x) => { x.disabled = false; }); }
     });
   }
   if (account.grade) renderGrade(account.grade);
