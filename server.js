@@ -377,7 +377,13 @@ function createServer(app) {
         res.writeHead(404, { 'content-type': 'text/plain' });
         return res.end('Not found');
       }
-      res.writeHead(200, { 'content-type': MIME[path.extname(filePath)] || 'application/octet-stream' });
+      // no-store on everything static: the email sign-in flow spans an
+      // app switch (read the code in Mail), and iOS reloads the page on
+      // return — a heuristically cached app.js once resurrected the
+      // pre-fix Privy client mid-flow and the login tap threw the old
+      // "Unable to access storage" (Eric's retest, 2026-12-14). A page
+      // load must always get the current client.
+      res.writeHead(200, { 'content-type': MIME[path.extname(filePath)] || 'application/octet-stream', 'cache-control': 'no-store' });
       return fs.createReadStream(filePath).pipe(res);
     } catch (err) {
       return fail(res, err);

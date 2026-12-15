@@ -23,6 +23,11 @@ async function run() {
 
     const page = await fetch(base + '/');
     h.eq('the storefront is served as text/html', page.headers.get('content-type'), 'text/html; charset=utf-8');
+    // Static files go out no-store: a page load must always get the
+    // current app.js — a cached pre-fix client resurrected mid-flow
+    // (iOS reloads the page when the user returns from Mail) threw the
+    // old storage error on the login tap (Eric's retest, 2026-12-14).
+    h.eq('the storefront is served no-store', page.headers.get('cache-control'), 'no-store');
     await page.text();
 
     const css = await fetch(base + '/styles.css');
@@ -33,9 +38,17 @@ async function run() {
     // storage adapter. The SDK requires one and defaults nothing, so
     // omitting it makes the first email sign-in call throw "Unable to
     // access storage" in every browser (Eric's live click-test, 2026-12-14).
-    const appJs = await (await fetch(base + '/app.js')).text();
+    const appJsRes = await fetch(base + '/app.js');
+    h.eq('app.js is served no-store', appJsRes.headers.get('cache-control'), 'no-store');
+    const appJs = await appJsRes.text();
     h.check('the Privy client is constructed with a storage adapter (InMemoryCache)',
       /new Privy\(\{[^}]*storage:\s*new mod\.InMemoryCache\(\)/.test(appJs));
+    // The login path must share that one guarded construction: send and
+    // login both take the client from privySdk(), so a second `new Privy(`
+    // anywhere in app.js would be an unguarded client the guard above
+    // cannot see (the follow-up login failure, 2026-12-14).
+    h.eq('app.js contains exactly one Privy construction (send and login share it)',
+      (appJs.match(/new Privy\(/g) || []).length, 1);
   } finally {
     await new Promise((r) => server.close(r));
   }
