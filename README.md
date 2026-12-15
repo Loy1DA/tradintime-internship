@@ -37,7 +37,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 691 checks, all must pass, no live API key needed
+npm test                    # 704 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -230,10 +230,10 @@ endpoint works keyless.
 ## Tests
 
 ```bash
-npm test                  # 691 checks, all must pass, NO live API key needed
+npm test                  # 704 checks, all must pass, NO live API key needed
 ```
 
-Thirteen suites (plain Node, zero dependencies, every check
+Fourteen suites (plain Node, zero dependencies, every check
 named): `auth` (challenge/verify/session, every failure code, replay and
 expiry, the unconfigured-Privy stub), `trades` (execution and cash math, frozen
 snapshots, append-only records, persistence, the HTTP wiring end to end),
@@ -248,6 +248,11 @@ rule; ten honored stop-losses grade 100 — outcomes are never scored), and
 expired, wrong-key, unknown-key; wallet resolution picking the embedded
 Solana wallet out of the linked accounts; missing secret fails closed;
 and the full HTTP path — Privy sign-in → intern account → paper trade),
+`privy-wallet` (the email flow's embedded-wallet ensure step against
+stub Privy clients: a returning user creates nothing, a first-timer
+creates exactly one Solana wallet, an embedded Ethereum account is
+handed to the creation call, and a failed creation surfaces as a
+human sign-in message),
 and `market-chain` (the provider chain against mocked lanes: walk
 order, failover on error and on timeout, provenance labels, the
 thin-liquidity advisory flag, identity gating against same-ticker

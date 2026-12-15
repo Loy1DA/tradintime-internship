@@ -49,6 +49,22 @@ async function run() {
     // cannot see (the follow-up login failure, 2026-12-14).
     h.eq('app.js contains exactly one Privy construction (send and login share it)',
       (appJs.match(/new Privy\(/g) || []).length, 1);
+    // Regression guard: a first-time email user has no Solana wallet
+    // until the client creates one — the SDK's create-on-login defaults
+    // to off, and creation only works through the Privy iframe, which
+    // the page must mount and wire as the message poster. Without this
+    // the whole sign-in passed and still failed NO_WALLET on the
+    // server, twice in a row (Eric's live click-test, 2026-12-15).
+    h.check('app.js mounts the Privy wallet iframe from the SDK URL',
+      /embeddedWallet\.getURL\(\)/.test(appJs) && /setMessagePoster\(/.test(appJs));
+    h.check('app.js routes iframe replies back into the SDK',
+      /embeddedWallet\.onMessage\(/.test(appJs));
+    h.check('app.js creates a Solana wallet via the SDK when one is missing',
+      /embeddedWallet\.createSolana\(/.test(appJs));
+    const privyLoginBody = appJs.slice(appJs.indexOf('async function privyLogin'));
+    h.check('the login flow ensures the wallet before posting to /api/auth/verify',
+      privyLoginBody.indexOf('privyEnsureSolanaWallet(privy)') !== -1 &&
+      privyLoginBody.indexOf('privyEnsureSolanaWallet(privy)') < privyLoginBody.indexOf("api('/api/auth/verify'"));
   } finally {
     await new Promise((r) => server.close(r));
   }

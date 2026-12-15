@@ -90,13 +90,41 @@ function renderAuth() {
 // The SDK is Privy's vanilla-JS core, loaded on demand (the desk keeps
 // zero build dependencies; Phantom needs none of this).
 let privyClient = null;
+let privyFrame = null;
 async function privySdk() {
   if (privyClient) return privyClient;
   const mod = await import('https://esm.sh/@privy-io/js-sdk-core@0.59.0');
   const Privy = mod.default || mod.Privy;
   if (!Privy) throw new Error('Privy SDK did not load');
   privyClient = new Privy({ appId: privyAppId, storage: new mod.InMemoryCache() });
+  privyMountWalletFrame(privyClient);
   return privyClient;
+}
+
+// Embedded wallets live in a Privy-hosted iframe (the secure context
+// that holds the key material). The SDK can only create or use one
+// once that iframe is mounted, registered as the client's message
+// poster, and its replies are routed back into the SDK — so the email
+// flow mounts it up front, hidden; wallet calls wait for it to answer.
+function privyMountWalletFrame(privy) {
+  if (privyFrame) return;
+  const iframe = document.createElement('iframe');
+  iframe.src = privy.embeddedWallet.getURL();
+  iframe.style.display = 'none';
+  iframe.title = 'Privy embedded wallet';
+  document.body.appendChild(iframe);
+  const frameOrigin = new URL(iframe.src).origin;
+  privy.setMessagePoster({
+    postMessage: (message, targetOrigin) => { if (iframe.contentWindow) iframe.contentWindow.postMessage(message, targetOrigin); },
+    reload: () => { iframe.src = iframe.src; },
+  });
+  window.addEventListener('message', (e) => {
+    if (e.origin !== frameOrigin) return;
+    let data = e.data;
+    if (typeof data === 'string') { try { data = JSON.parse(data); } catch (_) { return; } }
+    if (data && typeof data.event === 'string' && data.event.startsWith('privy:')) privy.embeddedWallet.onMessage(data);
+  });
+  privyFrame = iframe;
 }
 
 async function privySendCode() {
@@ -107,12 +135,31 @@ async function privySendCode() {
   $('privy-code-row').classList.remove('hidden');
 }
 
+// The server resolves the sign-in to the user's Solana wallet on
+// Privy's record, and a brand-new email user has none: the SDK's
+// create-on-login defaults to off, so the wallet only exists if this
+// client creates it (inside the iframe mounted above). Check the
+// record first — a returning user already has one and skips straight
+// through — and create only the missing wallet.
+async function privyEnsureSolanaWallet(privy) {
+  const { user } = await privy.user.get();
+  const accounts = (user && user.linked_accounts) || [];
+  if (accounts.some((a) => a && a.type === 'wallet' && a.chain_type === 'solana')) return;
+  const ethereumAccount = accounts.find((a) => a && a.type === 'wallet' && a.chain_type === 'ethereum' && a.wallet_client_type === 'privy');
+  try {
+    await privy.embeddedWallet.createSolana(ethereumAccount ? { ethereumAccount } : {});
+  } catch (_) {
+    throw new Error('Privy could not create your Solana wallet — try signing in again.');
+  }
+}
+
 async function privyLogin() {
   const email = $('privy-email').value.trim();
   const code = $('privy-code').value.trim();
   if (!email || !code) { alert('Enter your email and the code Privy sent.'); return; }
   const privy = await privySdk();
   await privy.auth.email.loginWithCode(email, code);
+  await privyEnsureSolanaWallet(privy);
   const accessToken = await privy.getAccessToken();
   if (!accessToken) throw new Error('Privy did not return an access token');
   const r = await api('/api/auth/verify', { method: 'POST', body: JSON.stringify({ provider: 'privy', accessToken }) });

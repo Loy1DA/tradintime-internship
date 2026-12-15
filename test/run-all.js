@@ -6,6 +6,7 @@ const suites = [
   require('./detectors.test'),
   require('./grade.test'),
   require('./privy.test'),
+  require('./privy-wallet.test'),
   require('./market-chain.test'),
   require('./universe.test'),
   require('./wallet-data.test'),
