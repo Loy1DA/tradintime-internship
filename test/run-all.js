@@ -28,6 +28,7 @@ const suites = [
   require('./speedpack.test'),
   require('./baseline-ui.test'),
   require('./lanes.test'),
+  require('./price-index.test'),
 ];
 
 (async () => {

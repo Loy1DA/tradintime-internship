@@ -917,14 +917,20 @@
       <div class="pan-view" data-pan-center="0.45">
     <div class="lobby-stage">
       <img src="assets/lobby-plate.webp" alt="Inside MeMeMaRt, from just inside the front doors — the neon MeMeMaRt sign over the back wall, three hot-pink chairs along the wall just inside the entrance on the left, a glass prize case on the left wall holding four golden prizes — a golden stocking, a sword and shield, a golden name tag, and a golden runner trophy — over the magazine rack below it, the ThE ShITtEr door on the left wall, the NoT WaNtEd board with its pinned notes and the GrIfToOrS' faces pinned to it as wanted posters, the KoRpUrT BaGcHaIN board — a neon title plaque over the five framed board portraits — and the ImPlOoYeEs OnLy door on the back wall, the round island counter in the middle with the compact WeFuNd MuSeEn refund machine — a small violet-and-teal countertop unit with its name lit on its header sign — sitting on top of its left end, the cigarette rack in its center and one cash register turned around on its right end with YaPpY the cashier standing at it, and a glass display case across its front holding a yellow Lamborghini, a big diamond, a golden receipt, and a rocket, the fully stocked shelves to the right of the island, six Christmas stockings hanging in two rows of three in the upper corners — orange, hot pink and green by the entrance glass on the left, gold, teal and lime over the window on the right — the HaNbOoK kiosk — a free-standing teal pedestal with the glowing handbook tablet on top — standing beside the INtUrNvIeW corner on the right, and beside it, in front of the tall window, a small round table with a neon-orange chair on each side — the INtUrNvIeW corner, with ReEl1 seated in the near chair, the one you interview with." draggable="false">
-      <!-- The neon MeMeMaRt sign over the back wall — this store's
-           panel: the flagship, AnOn's store, league headquarters.
-           Grounded on the plate: the sign spans x 24.1–43.5%,
-           y 4.4–16.9%, padded a touch on every side. It hugs the
-           top edge of the plate, so its name tag drops below the
-           region instead of floating off the frame. -->
-      <button type="button" class="hotspot tip-below" data-open-tab="flagship" style="left:23.8%;top:3.6%;width:20%;height:13.8%" aria-label="The MeMeMaRt sign over ThE fLOoR — this store, the flagship">
-        <span class="tip">This Store — The Flagship</span>
+      <!-- The neon MeMeMaRt sign over the back wall — the price
+           index (Eric, 2026-12-15): the charts and coin search,
+           displayed live under the sign. One spot, one submenu:
+           the live market board — read-only, like every showroom
+           surface; trading stays at the INtUrNvIeW table. Before
+           this ruling the sign opened a static panel about this
+           store being the flagship; that note now rides at the
+           head of the index panel itself. Grounded on the plate:
+           the sign spans x 24.1–43.5%, y 4.4–16.9%, padded a
+           touch on every side. It hugs the top edge of the plate,
+           so its name tag drops below the region instead of
+           floating off the frame. -->
+      <button type="button" class="hotspot tip-below" data-open-tab="priceindex" style="left:23.8%;top:3.6%;width:20%;height:13.8%" aria-label="The MeMeMaRt sign over ThE fLOoR — the price index: live prices, charts and coin search under the sign">
+        <span class="tip">The Price Index — Live Markets</span>
       </button>
       <!-- The island countertop itself opens nothing (ruled
            2026-12-14: one item, one submenu — ThE FuNdErALL
@@ -1203,14 +1209,28 @@
           <p>Season 1 is in pre-season. The internship is live at the INtUrNvIeW table, verdict at RemBo's console, and Paper Cycle 1 opens Monday, January 4, 2027.</p>
         </section>
 
-        <section class="tabpage" data-tabpage="flagship" hidden>
-          <h2><span class="wordmark">MeMe<span class="ma">Ma</span>Rt</span> — This Store</h2>
-          <p class="kick">ThE fLOoR sign · the store you're standing in</p>
-          <p>Same wordmark as the sign at ThE PuMpS, hung over the back wall — because this is the store it belongs to. This MeMeMaRt is the first one: AnOn's store, and league headquarters — the flagship every other store in the league is measured against.</p>
-          <p>The flagship sets the standard the rest of the league runs to: the counter, the board, the crew, the way a cycle is run. The stores that open after it — TIT's own and players' alike — are run to match this one.</p>
-          <p>The house creed hangs under this sign: <strong>"Entries Are Everything."</strong></p>
-          <div class="season-bar"><span class="season-label">This store</span><span class="season-chip current"><span class="dot"></span><span data-season-label>Season 1</span> · <span data-season-status>Pre-season</span></span></div>
-          <p><strong>No cycle is running yet</strong> — the store is stocked, the board is up, and this store's first cycle opens with the season. When cycles run, this store's cycle status posts here.</p>
+        <section class="tabpage" data-tabpage="priceindex" hidden>
+          <h2><span class="wordmark">MeMe<span class="ma">Ma</span>Rt</span> — The Price Index</h2>
+          <p class="kick">ThE fLOoR sign · live markets under the sign — look all you want</p>
+          <p>Same wordmark as the sign at ThE PuMpS, hung over the back wall of the first MeMeMaRt there is: AnOn's store, league headquarters, the flagship every other store is measured against. The house creed hangs under this sign — <strong>"Entries Are Everything"</strong> — and under the creed, the board: the live prices of the market the league trades, the trending set, and a chart for any coin you pick. This panel is a window, not a desk: nothing here buys or sells.</p>
+          <p>
+            <label>Search <input id="pi-search" type="search" placeholder="any token — name, symbol, or mint address"></label>
+          </p>
+          <p id="pi-status" class="muted">The board is being written…</p>
+          <div id="pi-index"></div>
+          <h3 id="pi-chart-title">The chart</h3>
+          <div class="chart-box">
+            <div class="row">
+              <button type="button" data-pi-tf="15m">15m</button>
+              <button type="button" data-pi-tf="1h" class="chip-on">1h</button>
+              <button type="button" data-pi-tf="4h">4h</button>
+              <button type="button" data-pi-tf="1d">1d</button>
+            </div>
+            <div id="pi-chart"></div>
+            <p class="muted" id="pi-chart-note"></p>
+          </div>
+          <p>Like what you see? Trading happens at one place in this store — the desk at the INtUrNvIeW table, where the plan gets set before the trade.</p>
+          <p><button type="button" class="apply-go" data-goto-tab="interview">Go to the INtUrNvIeW table →</button></p>
         </section>
 
         <section class="tabpage" data-tabpage="reserve">
@@ -2523,6 +2543,12 @@
       panel.hidden = false;
       panelClose.focus({ preventScroll: true });
       if (id === 'orderup') { loadCookingBoard(); }
+      /* The Price Index board is app.js's (it shares the desk's
+         market lanes and chart component); it loads and polls
+         only while its panel is open. app.js loads after this
+         script, but a panel can only be opened by a tap, long
+         after both have run. */
+      if (id === 'priceindex' && window.PriceIndex) { window.PriceIndex.open(); }
     }
     /* What's Cooking — the trending board (one feed, two surfaces:
        this window, and the toggle at the desk in app.js; both read
@@ -2556,6 +2582,7 @@
     }
     function closePanel(){
       if (panel.hidden) { return; }
+      if (window.PriceIndex) { window.PriceIndex.close(); }
       panel.hidden = true;
       if (lastOpener) { lastOpener.focus({ preventScroll: true }); lastOpener = null; }
     }
@@ -2649,7 +2676,7 @@
         ['about', 'About · The League & The Road Ahead']
       ] },
       { id: 'lobby', name: 'ThE fLOoR', go: 'Go to ThE fLOoR', items: [
-        ['flagship', 'This Store · The Flagship'],
+        ['priceindex', 'The Price Index · Live Markets'],
         ['reserve', 'ThE FuNdErALL ReZuRvE'], ['handbook', 'HaNbOoK'],
         ['ledger', 'Transaction History'],
         ['rankings', 'Leaderboard & Live Player Rankings'], ['episodes', 'Episodes'],

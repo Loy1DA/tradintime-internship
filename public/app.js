@@ -1299,6 +1299,275 @@ $('finalize-btn').addEventListener('click', async () => {
 });
 $('reenroll-btn').addEventListener('click', async () => { await api('/api/internship/reenroll', { method: 'POST' }); await refresh(); });
 
+// ---- The Price Index: the lobby sign's live market board ----
+// Eric (2026-12-15): "the charts and coin search should be
+// displayed live somewhere on the floor, maybe where the Mememart
+// sign is. That could be the price index or whatever." So the
+// neon sign over ThE fLOoR's back wall opens this panel: the
+// majors and the trending set with live prices, a candle chart
+// for any coin picked, and the desk's own search — new launches
+// included — reaching the same chart. It is a showroom surface
+// and read-only by construction: it reads ONLY the public market
+// routes the desk reads (/api/markets, /api/whats-cooking,
+// /api/markets/launches, /api/markets/search,
+// /api/markets/candles) and calls no trade, order, or account
+// route, ever. Trading stays at the INtUrNvIeW table; the panel
+// carries a door there, not a second desk.
+//
+// The board refreshes on the market lanes' own cadence: the
+// server payload cache is 60 s (lib/marketdata.js CHAIN_CACHE_MS
+// — the desk's cadence), so the panel re-reads every 60 s while
+// it is open and stops when it closes. Prices are the lanes' real
+// rows with the desk's own honesty: a stale payload is labeled
+// the last good read, and when every lane is down the payload is
+// the stub — the board then goes dark and shows no numbers at
+// all rather than inventing prices. Panel state is its own: a
+// search here never merges into the desk's loaded list.
+const PI_POLL_MS = 60_000;
+const PI_INDEX_SIZE = 12;
+let piRows = [];
+let piTrending = [];
+let piKnown = new Map();
+let piSelected = null;
+let piTf = '1h';
+let piQuery = '';
+let piStubbed = false;
+let piStale = false;
+let piFetchedAt = null;
+let piPolling = false;
+let piPollTimer = null;
+let piSearchTimer = null;
+let piSearchSeq = 0;
+let piChartApi = null;
+let piChartSeries = null;
+let piChartCoin = null;
+
+function piRemember(row) {
+  if (row && row.id) piKnown.set(row.id, row);
+}
+
+async function piLoadFeeds() {
+  const [m, c, l] = await Promise.allSettled([
+    api('/api/markets'),
+    api('/api/whats-cooking'),
+    api('/api/markets/launches'),
+  ]);
+  if (m.status === 'fulfilled') {
+    const payload = m.value || {};
+    piStubbed = payload.stubbed === true;
+    piStale = payload.stale === true;
+    piFetchedAt = payload.fetchedAt || null;
+    piRows = payload.markets || [];
+    for (const r of piRows) piRemember(r);
+  }
+  if (c.status === 'fulfilled') piTrending = (c.value && c.value.coins) || [];
+  if (l.status === 'fulfilled') {
+    for (const r of (l.value && l.value.markets) || []) piRemember(r);
+  }
+}
+
+function piStatusText() {
+  if (piStubbed) return 'The market lanes are not answering right now — no prices are shown rather than invented ones.';
+  if (!piFetchedAt) return 'The board is being written…';
+  const when = new Date(piFetchedAt).toLocaleTimeString();
+  return piStale
+    ? `Prices as of ${when} — last good read; the lanes are catching up.`
+    : `Prices as of ${when} · the same lane read the desk trades on.`;
+}
+
+function piRowHtml(row, extra) {
+  const sel = row.id === piSelected ? ' class="pi-on"' : '';
+  const price = row.viewOnly ? '—' : fmtUsd(row.current_price);
+  const tags = [];
+  if (row.newLaunch) tags.push(`NEW LAUNCH${row.launchedAt ? ` · ${esc(ageLabel(row.launchedAt))}` : ''}`);
+  if (extra) tags.push(extra);
+  return `<tr${sel}><td><button type="button" class="xlinklike" data-pi-coin="${esc(row.id)}">${esc(row.name)} (${esc(String(row.symbol || '').toUpperCase())})</button>` +
+    (tags.length ? ` <span class="muted">${tags.join(' · ')}</span>` : '') +
+    (row.viewOnly ? `<br><span class="muted">${esc(row.viewOnlyReason || 'View only.')}</span>` : '') +
+    `</td><td>${price}</td>` +
+    `<td class="${(row.price_change_percentage_24h || 0) >= 0 ? 'pos' : 'neg'}">${row.viewOnly ? '—' : fmtPct(row.price_change_percentage_24h)}</td></tr>`;
+}
+
+function piTrendingRowHtml(coin) {
+  const row = piKnown.get(coin.id);
+  if (row) return piRowHtml(row, `trending #${coin.rank}`);
+  // On the trending board but outside the served list: the board
+  // carries its 24h move and no price — the price is never
+  // guessed. Picking it runs the search; a resolved row charts.
+  const sel = coin.id === piSelected ? ' class="pi-on"' : '';
+  return `<tr${sel}><td><button type="button" class="xlinklike" data-pi-coin="${esc(coin.id)}">${esc(coin.name)} (${esc(String(coin.symbol || '').toUpperCase())})</button> <span class="muted">trending #${coin.rank} · not in the served list — tap to look it up</span></td>` +
+    `<td>—</td><td class="${(coin.change24h || 0) >= 0 ? 'pos' : 'neg'}">${fmtPct(coin.change24h)}</td></tr>`;
+}
+
+function renderPriceIndex() {
+  const host = $('pi-index');
+  if (!host) return;
+  const st = $('pi-status');
+  if (st) st.textContent = piStatusText();
+  if (piStubbed) {
+    host.innerHTML = '<p class="muted">The board is dark while the lanes are down. Nothing here is priced until a lane answers.</p>';
+    return;
+  }
+  const q = piQuery.trim().toLowerCase();
+  if (q) {
+    const hits = [...piKnown.values()].filter((r) =>
+      String(r.name).toLowerCase().includes(q) || String(r.symbol || '').toLowerCase().includes(q) || String(r.id).toLowerCase() === q);
+    host.innerHTML = `<h3>Search — ${hits.length} found</h3>` +
+      (hits.length
+        ? `<table class="ledger"><tr><th>Token</th><th>Price</th><th>24h</th></tr>${hits.map((r) => piRowHtml(r)).join('')}</table>`
+        : '<p class="muted">No tokens match that search yet — the wider index is still being asked.</p>') +
+      '<p class="muted">Tap a token to see its chart below.</p>';
+  } else {
+    const majors = piRows.slice(0, PI_INDEX_SIZE);
+    const majorIds = new Set(majors.map((r) => r.id));
+    const trending = piTrending.filter((c) => !majorIds.has(c.id));
+    host.innerHTML =
+      `<h3>The index — the majors and the served list's head</h3>` +
+      (majors.length
+        ? `<table class="ledger"><tr><th>Token</th><th>Price</th><th>24h</th></tr>${majors.map((r) => {
+            const t = piTrending.find((c) => c.id === r.id);
+            return piRowHtml(r, t ? `trending #${t.rank}` : null);
+          }).join('')}</table>`
+        : '<p class="muted">No prices are loaded yet.</p>') +
+      (trending.length
+        ? `<h3>Trending — what the store is watching</h3><table class="ledger"><tr><th>Token</th><th>Price</th><th>24h</th></tr>${trending.map(piTrendingRowHtml).join('')}</table>`
+        : '') +
+      '<p class="muted">Tap a token to see its chart below. Prices refresh while this panel is open.</p>';
+  }
+  for (const b of document.querySelectorAll('[data-pi-coin]')) {
+    b.addEventListener('click', () => piSelect(b.dataset.piCoin));
+  }
+}
+
+/**
+ * The panel's chart: the baseline's chart component (the vendored
+ * Lightweight Charts library over /api/markets/candles —
+ * GeckoTerminal OHLCV where the token resolves, labeled
+ * closes-derived candles where only a sparkline exists) with no
+ * trade markers and no ledger read: a showroom chart, not the
+ * desk's working one.
+ */
+async function piLoadChart(coinId, tf) {
+  piChartCoin = coinId;
+  const host = $('pi-chart');
+  if (!host) return;
+  const note = $('pi-chart-note');
+  if (!window.LightweightCharts) {
+    if (note) note.textContent = 'The chart library did not load — the index above still carries the prices.';
+    return;
+  }
+  let data;
+  try { data = await api(`/api/markets/candles?coinId=${encodeURIComponent(coinId)}&tf=${encodeURIComponent(tf)}`); }
+  catch { if (note) note.textContent = 'The candle feed could not be read just now.'; return; }
+  if (piChartCoin !== coinId) return; // the visitor moved on
+  const candles = (data && data.candles) || [];
+  if (!candles.length) {
+    if (note) note.textContent = 'No candle history for this token yet — some launches are younger than their first candle.';
+    return;
+  }
+  if (!piChartApi) {
+    piChartApi = window.LightweightCharts.createChart(host, {
+      width: host.clientWidth || 640, height: 260,
+      layout: { background: { color: 'transparent' }, textColor: '#5d4a26' },
+      grid: { vertLines: { color: 'rgba(93,74,38,0.12)' }, horzLines: { color: 'rgba(93,74,38,0.12)' } },
+      timeScale: { timeVisible: true },
+    });
+    piChartSeries = piChartApi.addCandlestickSeries({ upColor: '#2e9e5b', downColor: '#c0392b', borderVisible: false, wickUpColor: '#2e9e5b', wickDownColor: '#c0392b' });
+  }
+  const seen = new Map();
+  for (const cd of candles) seen.set(Math.floor(cd.t / 1000), { time: Math.floor(cd.t / 1000), open: cd.o, high: cd.h, low: cd.l, close: cd.c });
+  piChartSeries.setData([...seen.values()].sort((a, b) => a.time - b.time));
+  piChartApi.timeScale().fitContent();
+  if (note) {
+    note.textContent = data.derivedFromCloses
+      ? `Candles derived from the hourly closes this token's history carries (via ${data.source || 'the market lanes'}) — open/high/low are the closes' own extremes, not traded candles.`
+      : `Candles via ${data.source || 'the market lanes'}.`;
+  }
+}
+
+async function piSelect(coinId) {
+  if (!coinId) return;
+  piSelected = coinId;
+  const row = piKnown.get(coinId);
+  const title = $('pi-chart-title');
+  if (title) title.textContent = row ? `${row.name} (${String(row.symbol || '').toUpperCase()})` : 'The chart';
+  renderPriceIndex();
+  await piLoadChart(coinId, piTf);
+  // A trending coin outside the served list has no row to chart
+  // from: ask the wider index once, and chart the resolved row.
+  if (!row) {
+    try {
+      const payload = await api(`/api/markets/search?q=${encodeURIComponent(coinId)}`);
+      for (const r of payload.markets || []) piRemember(r);
+      if (piSelected === coinId && piKnown.has(coinId)) {
+        const found = piKnown.get(coinId);
+        if (title) title.textContent = `${found.name} (${String(found.symbol || '').toUpperCase()})`;
+        renderPriceIndex();
+        await piLoadChart(coinId, piTf);
+      }
+    } catch { /* the trending row's own numbers stand; lookup is best-effort */ }
+  }
+}
+
+async function piServerSearch(q) {
+  const seq = ++piSearchSeq;
+  try {
+    const payload = await api(`/api/markets/search?q=${encodeURIComponent(q)}`);
+    if (seq !== piSearchSeq) return; // a newer keystroke owns the box now
+    for (const r of payload.markets || []) piRemember(r);
+    if (piQuery.trim().toLowerCase() === q) renderPriceIndex();
+  } catch { /* the local answer stands; search is best-effort */ }
+}
+
+async function piRefresh(selectDefault) {
+  await piLoadFeeds();
+  renderPriceIndex();
+  if (piStubbed) return;
+  if (piSelected && piKnown.has(piSelected)) {
+    await piLoadChart(piSelected, piTf);
+  } else if (selectDefault && piRows.length) {
+    await piSelect(piRows[0].id);
+  }
+}
+
+function piSchedulePoll() {
+  if (piPollTimer) clearTimeout(piPollTimer);
+  piPollTimer = setTimeout(async () => {
+    if (!piPolling) return;
+    await piRefresh(false);
+    if (piPolling) piSchedulePoll();
+  }, PI_POLL_MS);
+}
+
+const PriceIndex = {
+  async open() {
+    piPolling = true;
+    await piRefresh(true);
+    if (piPolling) piSchedulePoll();
+  },
+  close() {
+    piPolling = false;
+    if (piPollTimer) { clearTimeout(piPollTimer); piPollTimer = null; }
+  },
+};
+if (typeof window !== 'undefined') window.PriceIndex = PriceIndex;
+
+const piSearchEl = $('pi-search');
+if (piSearchEl) piSearchEl.addEventListener('input', (e) => {
+  piQuery = e.target.value || '';
+  renderPriceIndex();
+  const q = piQuery.trim().toLowerCase();
+  if (piSearchTimer) clearTimeout(piSearchTimer);
+  if (q.length >= 2) piSearchTimer = setTimeout(() => piServerSearch(q), 350);
+});
+for (const b of document.querySelectorAll('[data-pi-tf]')) {
+  b.addEventListener('click', () => {
+    piTf = b.dataset.piTf;
+    for (const x of document.querySelectorAll('[data-pi-tf]')) x.classList.toggle('chip-on', x === b);
+    if (piSelected) piLoadChart(piSelected, piTf);
+  });
+}
+
 // Learn whether Privy is configured (the app id is public) before first render.
 (async () => {
   try {
