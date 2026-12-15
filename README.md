@@ -72,10 +72,11 @@ email sign-in fails closed and Phantom sign-in works untouched.
   activity, capped at 30 days / 300 signatures. On the live app these
   reads walk a Helius → QuickNode → Alchemy → Solana public RPC
   failover (first healthy answer wins), with Helius DAS holdings when
-  Helius serves the read. All four lanes are configured in production;
-  the keyed lanes (Helius, QuickNode, Alchemy) are configured on but
-  not yet proven, because only a signed-in wallet overview exercises
-  them.
+  Helius serves the read. All four lanes are configured in production.
+  Helius is proven live — exercised on 15 Dec 2026 by a real signed-in
+  wallet overview. QuickNode and Alchemy remain configured but
+  unexercised: they are failover lanes, only called when Helius is
+  unhealthy.
   The address comes from the
   proof, never from the request — a session can only read its own wallet.
 - **Token risk:** RugCheck reports are resolved per Solana mint and
@@ -171,8 +172,9 @@ but is parked, out of the default) · `JUPITER_API_KEY`
 (optional — the Jupiter lane runs keyless without it) ·
 `HELIUS_API_KEY` / `QUICKNODE_RPC_URL` / `ALCHEMY_API_KEY` /
 `SOLANA_RPC_URL` (all optional — the wallet lane's RPC chain; the
-first three are set in production, and with none set, wallet reads
-run on the Solana public RPC alone) ·
+first three are set in production — Helius proven live, QuickNode
+and Alchemy configured failover lanes, not yet exercised — and with
+none set, wallet reads run on the Solana public RPC alone) ·
 `RUGCHECK_API_KEY` (optional — the badge lane runs keyless without it) ·
 `GOPLUS_API_KEY` (optional — the GoPlus lane runs keyless on the open
 Solana beta endpoint without it; when set, it rides as a Bearer token).
@@ -445,17 +447,13 @@ PRIVY_APP_SECRET=<the secret, from the Privy dashboard> node server.js
 Without the secret the desk still boots with both providers listed;
 only the final step of an email sign-in refuses. The full flow is
 covered by mocked tests (`test/privy.test.js`) — no live Privy calls in
-the suite. One honest caveat: the browser-side SDK calls follow Privy's
-documented js-sdk-core API but have not yet been click-tested live the
-way Eric click-tested Phantom; that's a five-minute check whenever the
-desk is next in front of him, and any fix would be confined to
-`public/app.js`.
+the suite. The browser-side flow was click-tested live on 15 Dec 2026,
+end to end: the email code was accepted, the embedded Solana wallet
+was created on first login, and Eric signed in at the desk — the same
+live pass that first exercised the Helius wallet lane.
 
 ## What remains for later milestones
 
-- **Privy live click-test** — the provider is wired and mock-tested
-  (see the Privy section); Eric click-tests the real email flow once,
-  and sets `PRIVY_APP_SECRET` when the desk is deployed.
 - **Detector calibration against the grade suite's scripted-player
   results** — the scripted players' planted-habit outcomes are the
   calibration input for the point values in decision 2. The grade
