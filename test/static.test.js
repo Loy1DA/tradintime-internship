@@ -28,6 +28,14 @@ async function run() {
     const css = await fetch(base + '/styles.css');
     h.eq('the stylesheet is served as text/css', css.headers.get('content-type'), 'text/css; charset=utf-8');
     await css.text();
+
+    // Regression guard: the Privy client must be constructed WITH a
+    // storage adapter. The SDK requires one and defaults nothing, so
+    // omitting it makes the first email sign-in call throw "Unable to
+    // access storage" in every browser (Eric's live click-test, 2026-12-14).
+    const appJs = await (await fetch(base + '/app.js')).text();
+    h.check('the Privy client is constructed with a storage adapter (InMemoryCache)',
+      /new Privy\(\{[^}]*storage:\s*new mod\.InMemoryCache\(\)/.test(appJs));
   } finally {
     await new Promise((r) => server.close(r));
   }

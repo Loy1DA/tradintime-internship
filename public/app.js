@@ -95,7 +95,7 @@ async function privySdk() {
   const mod = await import('https://esm.sh/@privy-io/js-sdk-core@0.59.0');
   const Privy = mod.default || mod.Privy;
   if (!Privy) throw new Error('Privy SDK did not load');
-  privyClient = new Privy({ appId: privyAppId });
+  privyClient = new Privy({ appId: privyAppId, storage: new mod.InMemoryCache() });
   return privyClient;
 }
 
@@ -350,8 +350,15 @@ $('market-search').addEventListener('input', (e) => {
 });
 $('connect-btn').addEventListener('click', () => connect().catch((e) => alert(e.message)));
 $('privy-btn').addEventListener('click', () => $('privy-box').classList.toggle('hidden'));
-$('privy-send').addEventListener('click', () => privySendCode().catch((e) => alert(e.message)));
-$('privy-login').addEventListener('click', () => privyLogin().catch((e) => alert(e.message)));
+function privyAlert(e) {
+  if (e && (e.code === 'storage_error' || /unable to access storage/i.test(e.message || ''))) {
+    alert("Email sign-in couldn't access browser storage — try your regular browser or Phantom");
+    return;
+  }
+  alert(e.message);
+}
+$('privy-send').addEventListener('click', () => privySendCode().catch(privyAlert));
+$('privy-login').addEventListener('click', () => privyLogin().catch(privyAlert));
 $('logout-btn').addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); address = null; account = null; renderAuth(); $('markets').textContent = 'Sign in to load the desk.'; $('wallet-panel').innerHTML = ''; $('standing').innerHTML = ''; $('grade-box').innerHTML = ''; });
 $('tm-cancel').addEventListener('click', () => $('trade-modal').classList.add('hidden'));
 $('tm-confirm').addEventListener('click', async () => {
