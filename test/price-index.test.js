@@ -11,6 +11,15 @@
  * Static shape is pinned against the real public files; behavior
  * is driven through the real app.js in a vm, with every fetch
  * logged so the view-only claim is proven, not asserted.
+ *
+ * Restyle (Eric, later 2026-12-15): "the price index is in the
+ * right place, but i dont want the submenus visual to be the
+ * wordmark. i want it to be like a menu board, except with coin
+ * prices." The panel's skin is now a menu board (.menuboard):
+ * menu sections, items with dotted leaders and prices run out
+ * right, the picked coin's chart as the featured item. Content
+ * and behavior are unchanged — the checks below that predate the
+ * restyle pass untouched; the board's shape is pinned in A.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -187,6 +196,15 @@ async function run() {
     h.check('the panel holds NO trade route', !page.includes('/api/trade'));
     h.check('the panel holds NO desk and NO sign-in', !page.includes('id="desk"') && !page.includes('connect-btn') && !page.includes('privy-email'));
 
+    // The menu-board skin (Eric's restyle): the board is the
+    // visual — no wordmark heading on this panel, the flagship
+    // note shrunk to the board's header line, the chart framed
+    // as the board's featured item.
+    h.check('the panel is skinned as a menu board', page.includes('class="menuboard"'));
+    h.check('the panel carries NO wordmark treatment', !page.includes('wordmark'));
+    h.check('the board header keeps the flagship note as one line', page.includes("the flagship's board") && page.includes('Entries Are Everything'));
+    h.check('the chart sits on the board as the featured item', page.includes('class="mb-feature"') && page.includes('Featured'));
+
     const lobbyMap = html.slice(html.indexOf("id: 'lobby'"), html.indexOf("id: 'bathroom'"));
     h.check('the directory lists the price index on ThE fLOoR', lobbyMap.includes("['priceindex', 'The Price Index · Live Markets']"));
     h.check('the directory no longer lists the flagship panel', !lobbyMap.includes("'flagship'"));
@@ -208,6 +226,8 @@ async function run() {
       h.check(`the module never touches ${banned}`, !mod.includes(banned));
     }
     h.check('the module polls on the lanes cadence (60 s)', mod.includes('PI_POLL_MS = 60_000'));
+    h.check('the board renders menu items with dotted leaders', mod.includes('mb-item') && mod.includes('mb-dots'));
+    h.check('the board no longer renders ledger tables', !mod.includes('class="ledger"'));
   }
 
   // ---------- B. Behavior: the live board ----------

@@ -68,9 +68,11 @@
 /* What's Cooking board table (both surfaces share the shape). */
 .cooking-table{border-collapse:collapse;margin:.5rem 0}
 .cooking-table th,.cooking-table td{padding:.2rem .8rem .2rem 0;text-align:left}
-/* The Price Index (the lobby sign's panel): the change colors
-   inside a tabpage, token names as text-buttons like the desk's,
-   and the selected row lit. The chart host mirrors #td-chart. */
+/* The Price Index (the lobby sign's panel): a menu board since
+   Eric's 2026-12-15 restyle — the board's own CSS lives with the
+   panel styles in index.html (.menuboard). What stays here: the
+   change colors inside a tabpage, and the picked menu item lit.
+   The chart host mirrors #td-chart. */
 .tabpage .pos{color:#0d7a3f;font-weight:800}
 .tabpage .neg{color:#b02a1e;font-weight:800}
 .tabpage button.xlinklike{
@@ -78,7 +80,7 @@
   padding:0;font:inherit;font-weight:700;cursor:pointer;
   text-decoration:underline;text-underline-offset:2px;
 }
-#pi-index tr.pi-on td{background:#ffe9a8}
+#pi-index .mb-item.pi-on{background:#ffe9a8}
 .chart-box #pi-chart{width:100%;min-height:260px}
 /* Sell options: the fraction row and the custom-% input. */
 #desk .sell-custom{width:4.2rem}

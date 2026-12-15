@@ -1410,12 +1410,11 @@ function piRowHtml(row, extra) {
   const tags = [];
   if (row.newLaunch) tags.push(`NEW LAUNCH${row.launchedAt ? ` · ${esc(ageLabel(row.launchedAt))}` : ''}`);
   if (extra) tags.push(extra);
-  return `<div class="mb-item${sel}"><div class="mb-item-main"><button type="button" class="mb-name" data-pi-coin="${esc(row.id)}">${esc(row.name)} (${esc(String(row.symbol || '').toUpperCase())})</button>` +
-    (tags.length ? `<span class="mb-tags">${tags.join(' · ')}</span>` : '') +
+  return `<div class="mb-item${sel}">` +
+    `<div class="mb-line1"><button type="button" class="mb-name" data-pi-coin="${esc(row.id)}">${esc(row.name)} (${esc(String(row.symbol || '').toUpperCase())})</button><span class="mb-dots" aria-hidden="true"></span><span class="mb-price">${price}</span></div>` +
+    `<div class="mb-line2"><span class="mb-tags">${tags.join(' · ')}</span><span class="mb-chg ${(row.price_change_percentage_24h || 0) >= 0 ? 'pos' : 'neg'}">${row.viewOnly ? '—' : fmtPct(row.price_change_percentage_24h)}</span></div>` +
     (row.viewOnly ? `<span class="mb-tags">${esc(row.viewOnlyReason || 'View only.')}</span>` : '') +
-    `</div><span class="mb-dots" aria-hidden="true"></span>` +
-    `<div class="mb-item-nums"><span class="mb-price">${price}</span>` +
-    `<span class="mb-chg ${(row.price_change_percentage_24h || 0) >= 0 ? 'pos' : 'neg'}">${row.viewOnly ? '—' : fmtPct(row.price_change_percentage_24h)}</span></div></div>`;
+    `</div>`;
 }
 
 function piTrendingRowHtml(coin) {
@@ -1425,8 +1424,9 @@ function piTrendingRowHtml(coin) {
   // carries its 24h move and no price — the price is never
   // guessed. Picking it runs the search; a resolved row charts.
   const sel = coin.id === piSelected ? ' pi-on' : '';
-  return `<div class="mb-item${sel}"><div class="mb-item-main"><button type="button" class="mb-name" data-pi-coin="${esc(coin.id)}">${esc(coin.name)} (${esc(String(coin.symbol || '').toUpperCase())})</button> <span class="mb-tags">trending #${coin.rank} · not in the served list — tap to look it up</span></div><span class="mb-dots" aria-hidden="true"></span>` +
-    `<div class="mb-item-nums"><span class="mb-price">—</span><span class="mb-chg ${(coin.change24h || 0) >= 0 ? 'pos' : 'neg'}">${fmtPct(coin.change24h)}</span></div></div>`;
+  return `<div class="mb-item${sel}">` +
+    `<div class="mb-line1"><button type="button" class="mb-name" data-pi-coin="${esc(coin.id)}">${esc(coin.name)} (${esc(String(coin.symbol || '').toUpperCase())})</button><span class="mb-dots" aria-hidden="true"></span><span class="mb-price">—</span></div>` +
+    `<div class="mb-line2"><span class="mb-tags">trending #${coin.rank} · not in the served list — tap to look it up</span><span class="mb-chg ${(coin.change24h || 0) >= 0 ? 'pos' : 'neg'}">${fmtPct(coin.change24h)}</span></div></div>`;
 }
 
 function renderPriceIndex() {

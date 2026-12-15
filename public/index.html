@@ -527,6 +527,153 @@
     text-align:center;font-weight:700;color:var(--muted);
     padding:1.1rem .7rem;border-bottom:none;
   }
+  /* ============ THE PRICE INDEX — a menu board, not a panel page ============
+     Eric, 2026-12-15: the lobby sign's submenu reads as the kind
+     of board that hangs in a diner / gas station — a framed board,
+     sectioned like a menu, items in rows with the prices run out
+     to the right on dotted leaders — except the items are coins.
+     Cream board, ink lettering, the store's neon pair kept to the
+     change figures and one accent rule; the wordmark treatment is
+     gone from this panel (it stays everywhere else it lives). */
+  .menuboard{
+    margin-top:.4rem;background:#fff8e2;color:var(--ink);
+    border:4px solid var(--ink);border-radius:12px;
+    box-shadow:inset 0 0 0 2px #fff8e2,inset 0 0 0 4px rgba(20,16,12,.35);
+    padding:1.05rem 1.15rem 1.2rem;
+  }
+  .menuboard .mb-head{
+    text-align:center;padding:0 1.6rem .65rem;
+    border-bottom:3px double rgba(20,16,12,.6);
+  }
+  .menuboard .mb-head-top{
+    margin-top:0;font-size:.72rem;font-weight:900;
+    letter-spacing:.18em;color:var(--muted);
+  }
+  .menuboard .mb-title{
+    margin-top:.3rem;padding-right:0;text-align:center;
+    font-size:clamp(1.55rem,5.2vw,2.15rem);font-weight:900;line-height:1.1;
+    letter-spacing:.05em;text-transform:uppercase;
+  }
+  .menuboard .mb-title::after{
+    content:"";display:block;width:64px;height:4px;border-radius:2px;
+    background:var(--orange);margin:.45rem auto 0;
+  }
+  .menuboard .mb-head-line{
+    margin-top:.5rem;font-size:.86rem;line-height:1.5;font-weight:600;color:var(--muted);
+  }
+  .menuboard .mb-head-line strong{color:var(--ink)}
+  .menuboard .mb-search{margin-top:.85rem}
+  .menuboard .mb-search label{
+    display:grid;gap:.3rem;
+    font-size:.74rem;font-weight:900;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);
+  }
+  .menuboard .mb-search input{
+    width:100%;background:#fdf3d3;color:var(--ink);
+    border:2px solid rgba(20,16,12,.55);border-radius:8px;
+    padding:.5rem .6rem;font:inherit;font-size:.95rem;font-weight:600;
+    letter-spacing:0;text-transform:none;
+  }
+  .menuboard .mb-search input:focus{outline:2px solid var(--teal);outline-offset:1px}
+  .menuboard .mb-status{
+    margin-top:.55rem;text-align:center;
+    color:var(--muted);font-size:.84rem;font-weight:700;line-height:1.45;
+  }
+  /* A menu section title: ink caps between two rules. */
+  .menuboard .mb-sec{
+    margin:1.15rem 0 .15rem;display:flex;align-items:center;gap:.7rem;
+    font-size:.92rem;font-weight:900;letter-spacing:.13em;text-transform:uppercase;
+  }
+  .menuboard .mb-sec::before,.menuboard .mb-sec::after{
+    content:"";flex:1;border-top:2px solid rgba(20,16,12,.55);
+  }
+  .menuboard .mb-sec-note{
+    margin-top:.1rem;text-align:center;
+    color:var(--muted);font-size:.8rem;font-weight:700;
+  }
+  /* A menu item, two ruled lines: name, dotted leader and price
+     on the first; the item's tags and its 24h move on the
+     second — the way an item sits on a board, every row the
+     same height whether or not it carries tags. */
+  .menuboard .mb-item{
+    padding:.5rem .45rem;border-bottom:1px solid rgba(20,16,12,.14);
+    border-radius:8px;
+  }
+  .menuboard .mb-line1{display:flex;align-items:flex-end;gap:.55rem}
+  .menuboard .mb-line2{
+    display:flex;justify-content:space-between;align-items:baseline;
+    gap:.55rem;margin-top:.14rem;
+  }
+  .menuboard .mb-line2 .mb-tags{margin-top:0}
+  .menuboard .mb-line2 .mb-chg{flex:none}
+  .menuboard .mb-name{
+    background:none;border:none;border-radius:0;color:var(--ink);
+    padding:0;font:inherit;font-size:1rem;font-weight:800;cursor:pointer;
+    text-align:left;line-height:1.3;
+  }
+  .menuboard .mb-name:hover,.menuboard .mb-name:focus-visible{
+    text-decoration:underline;text-underline-offset:3px;outline:none;
+  }
+  .menuboard .mb-tags{
+    display:block;margin-top:.12rem;
+    font-size:.78rem;font-weight:700;color:var(--muted);line-height:1.4;
+  }
+  .menuboard .mb-dots{
+    flex:1;min-width:1.1rem;
+    border-bottom:3px dotted rgba(20,16,12,.38);
+    margin-bottom:.3rem;
+  }
+  .menuboard .mb-price{
+    font-size:1.03rem;font-weight:900;font-variant-numeric:tabular-nums;
+    white-space:nowrap;
+  }
+  .menuboard .mb-chg{
+    white-space:nowrap;
+    font-size:.8rem;font-variant-numeric:tabular-nums;
+  }
+  .menuboard .mb-note{
+    margin-top:.7rem;text-align:center;
+    color:var(--muted);font-weight:700;line-height:1.5;
+  }
+  .menuboard .mb-foot{
+    margin-top:.75rem;text-align:center;
+    color:var(--muted);font-size:.82rem;font-weight:700;line-height:1.5;
+  }
+  /* The featured item: the picked coin's chart, framed on the board. */
+  .menuboard .mb-feature{margin-top:1.25rem}
+  .menuboard .mb-feature-name{
+    margin-top:.45rem;text-align:center;
+    font-size:1.14rem;font-weight:900;line-height:1.25;
+  }
+  .menuboard .chart-box{
+    margin-top:.55rem;background:#fdf3d3;
+    border:2px solid rgba(20,16,12,.55);border-radius:10px;
+    padding:.65rem .7rem .55rem;
+  }
+  .menuboard .chart-box .row{
+    display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;justify-content:center;
+    margin-bottom:.5rem;
+  }
+  .menuboard [data-pi-tf]{
+    font-family:inherit;font-size:.8rem;font-weight:800;cursor:pointer;
+    padding:.34rem .72rem;border-radius:999px;
+    background:#fff8e2;color:var(--ink);border:2px solid rgba(20,16,12,.55);
+  }
+  .menuboard [data-pi-tf].chip-on{
+    background:var(--ink);color:var(--paper);border-color:var(--ink);
+    text-decoration:none;
+  }
+  .menuboard [data-pi-tf]:hover,.menuboard [data-pi-tf]:focus-visible{
+    outline:3px solid rgba(20,16,12,.35);outline-offset:1px;
+  }
+  .menuboard #pi-chart-note{font-size:.8rem;line-height:1.5}
+  @media (max-width:640px){
+    .menuboard{padding:.9rem .7rem 1rem}
+    .menuboard .mb-head{padding:0 .4rem .6rem}
+    .menuboard .mb-item{padding:.5rem .3rem;gap:.45rem}
+    .menuboard .mb-name{font-size:.95rem}
+    .menuboard .mb-price{font-size:.97rem}
+    .menuboard .chart-box{padding:.55rem .45rem .5rem}
+  }
   .mag-row{display:flex;flex-wrap:wrap;gap:.7rem;margin-top:1rem}
   .mag{
     position:relative;overflow:hidden;
@@ -1210,24 +1357,31 @@
         </section>
 
         <section class="tabpage" data-tabpage="priceindex" hidden>
-          <h2><span class="wordmark">MeMe<span class="ma">Ma</span>Rt</span> — The Price Index</h2>
-          <p class="kick">ThE fLOoR sign · live markets under the sign — look all you want</p>
-          <p>Same wordmark as the sign at ThE PuMpS, hung over the back wall of the first MeMeMaRt there is: AnOn's store, league headquarters, the flagship every other store is measured against. The house creed hangs under this sign — <strong>"Entries Are Everything"</strong> — and under the creed, the board: the live prices of the market the league trades, the trending set, and a chart for any coin you pick. This panel is a window, not a desk: nothing here buys or sells.</p>
-          <p>
-            <label>Search <input id="pi-search" type="search" placeholder="any token — name, symbol, or mint address"></label>
-          </p>
-          <p id="pi-status" class="muted">The board is being written…</p>
-          <div id="pi-index"></div>
-          <h3 id="pi-chart-title">The chart</h3>
-          <div class="chart-box">
-            <div class="row">
-              <button type="button" data-pi-tf="15m">15m</button>
-              <button type="button" data-pi-tf="1h" class="chip-on">1h</button>
-              <button type="button" data-pi-tf="4h">4h</button>
-              <button type="button" data-pi-tf="1d">1d</button>
+          <div class="menuboard">
+            <div class="mb-head">
+              <p class="mb-head-top">MeMeMaRt · ThE fLOoR · the flagship's board</p>
+              <h2 class="mb-title">The Price Index</h2>
+              <p class="mb-head-line">Live markets, served all day — look all you want. House creed: <strong>"Entries Are Everything."</strong> This board is a window, not a desk: nothing here buys or sells.</p>
             </div>
-            <div id="pi-chart"></div>
-            <p class="muted" id="pi-chart-note"></p>
+            <p class="mb-search">
+              <label>Find a coin <input id="pi-search" type="search" placeholder="any token — name, symbol, or mint address"></label>
+            </p>
+            <p id="pi-status" class="mb-status">The board is being written…</p>
+            <div id="pi-index"></div>
+            <div class="mb-feature">
+              <h3 class="mb-sec"><span>Featured</span></h3>
+              <h4 id="pi-chart-title" class="mb-feature-name">The chart</h4>
+              <div class="chart-box">
+                <div class="row">
+                  <button type="button" data-pi-tf="15m">15m</button>
+                  <button type="button" data-pi-tf="1h" class="chip-on">1h</button>
+                  <button type="button" data-pi-tf="4h">4h</button>
+                  <button type="button" data-pi-tf="1d">1d</button>
+                </div>
+                <div id="pi-chart"></div>
+                <p class="muted" id="pi-chart-note"></p>
+              </div>
+            </div>
           </div>
           <p>Like what you see? Trading happens at one place in this store — the desk at the INtUrNvIeW table, where the plan gets set before the trade.</p>
           <p><button type="button" class="apply-go" data-goto-tab="interview">Go to the INtUrNvIeW table →</button></p>
