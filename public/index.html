@@ -210,40 +210,6 @@
     text-shadow:0 0 7px rgba(255,150,30,.8),0 0 2px rgba(255,190,80,.9);
     white-space:nowrap;
   }
-  /* The Price Index board on ThE fLOoR's back wall — a live
-     readout seated on the menu board's screen, in plate
-     coordinates like every other spot, so it pans with the
-     plate. The board is painted into the plate itself (Eric,
-     2026-12-15: the neon sign became a digital menu board in the
-     store's own art); this readout writes the top of the index
-     onto its screen in the store's own lettering — cream on the
-     dark glass, the price run out right like a menu's, the move
-     in the Ma green or the fall red. Seated inside the board's
-     screen (grounded on the plate: the screen spans
-     x 26.2–42.6%, y 8.9–20.2%). It is a display, not a control —
-     no tap: the whole board is the spot, and it opens the
-     Price Index panel. */
-  .board-live{
-    position:absolute;z-index:1;
-    left:26.6%;top:9.3%;width:15.6%;height:10.3%;
-    display:flex;flex-direction:column;justify-content:space-evenly;
-    pointer-events:none;user-select:none;
-    font-weight:800;letter-spacing:.02em;
-  }
-  .board-live .bl-row{
-    display:flex;align-items:baseline;gap:.35em;
-    color:#fdf3d3;font-size:.58vw;font-size:.56cqw;line-height:1.05;white-space:nowrap;
-    text-shadow:0 0 5px rgba(255,170,50,.35);
-  }
-  .board-live .bl-sym{color:#ffb02e}
-  .board-live .bl-price{margin-left:auto;font-variant-numeric:tabular-nums}
-  .board-live .bl-chg{font-variant-numeric:tabular-nums}
-  .board-live .bl-chg.pos{color:#3ddc74}
-  .board-live .bl-chg.neg{color:#ff7a5c}
-  .board-live .bl-stale{
-    color:rgba(253,243,211,.75);font-size:.34vw;font-size:.33cqw;
-    letter-spacing:.18em;text-transform:uppercase;line-height:1;
-  }
   /* The subtitle — home view only, stacked underneath the plate in
      the column flow. It is never positioned over the image: a
      headline line, then the instructions in plainer text below it. */
@@ -1097,30 +1063,21 @@
     <div class="pan-shell">
       <div class="pan-view" data-pan-center="0.45">
     <div class="lobby-stage">
-      <img src="assets/lobby-plate.webp" alt="Inside MeMeMaRt, from just inside the front doors — the digital menu board over the back wall, ThE PRICE INDEX in chunky cream letters over a dark screen with live prices written on it, under a ceiling of dark two-way-mirror glass — AnOn's office floor seen from beneath — with a section of two-way mirror in the dark window band under the board, three hot-pink chairs along the wall just inside the entrance on the left, a glass prize case on the left wall holding four golden prizes — a golden stocking, a sword and shield, a golden name tag, and a golden runner trophy — over the magazine rack below it, the ThE ShITtEr door on the left wall, the NoT WaNtEd board with its pinned notes and the GrIfToOrS' faces pinned to it as wanted posters, the KoRpUrT BaGcHaIN board — a neon title plaque over the five framed board portraits — and the ImPlOoYeEs OnLy door on the back wall, the round island counter in the middle with the compact WeFuNd MuSeEn refund machine — a small violet-and-teal countertop unit with its name lit on its header sign — sitting on top of its left end, the cigarette rack in its center and one cash register turned around on its right end with YaPpY the cashier standing at it, and a glass display case across its front holding a yellow Lamborghini, a big diamond, a golden receipt, and a rocket, the fully stocked shelves to the right of the island, six Christmas stockings hanging in two rows of three in the upper corners — orange, hot pink and green by the entrance glass on the left, gold, teal and lime over the window on the right — the HaNbOoK kiosk — a free-standing teal pedestal with the glowing handbook tablet on top — standing beside the INtUrNvIeW corner on the right, and beside it, in front of the tall window, a small round table with a neon-orange chair on each side — the INtUrNvIeW corner, with ReEl1 seated in the near chair, the one you interview with." draggable="false">
-      <!-- The digital menu board over the back wall — the price
+      <img src="assets/lobby-plate.webp" alt="Inside MeMeMaRt, from just inside the front doors — the neon MeMeMaRt sign over the back wall, three hot-pink chairs along the wall just inside the entrance on the left, a glass prize case on the left wall holding four golden prizes — a golden stocking, a sword and shield, a golden name tag, and a golden runner trophy — over the magazine rack below it, the ThE ShITtEr door on the left wall, the NoT WaNtEd board with its pinned notes and the GrIfToOrS' faces pinned to it as wanted posters, the KoRpUrT BaGcHaIN board — a neon title plaque over the five framed board portraits — and the ImPlOoYeEs OnLy door on the back wall, the round island counter in the middle with the compact WeFuNd MuSeEn refund machine — a small violet-and-teal countertop unit with its name lit on its header sign — sitting on top of its left end, the cigarette rack in its center and one cash register turned around on its right end with YaPpY the cashier standing at it, and a glass display case across its front holding a yellow Lamborghini, a big diamond, a golden receipt, and a rocket, the fully stocked shelves to the right of the island, six Christmas stockings hanging in two rows of three in the upper corners — orange, hot pink and green by the entrance glass on the left, gold, teal and lime over the window on the right — the HaNbOoK kiosk — a free-standing teal pedestal with the glowing handbook tablet on top — standing beside the INtUrNvIeW corner on the right, and beside it, in front of the tall window, a small round table with a neon-orange chair on each side — the INtUrNvIeW corner, with ReEl1 seated in the near chair, the one you interview with." draggable="false">
+      <!-- The neon MeMeMaRt sign over the back wall — the price
            index (Eric, 2026-12-15): the charts and coin search,
-           displayed live on the board. The plate used to carry
-           the neon MeMeMaRt sign here; Eric's correction ruling
-           replaced the sign IN THE ART with a digital menu board
-           in the store's own style — chunky ThE PRICE INDEX
-           header, a dark screen with menu rows — and the same
-           pass made the ceiling overhead dark two-way-mirror
-           glass (AnOn's office sits over the lobby; its floor is
-           glass, and from down here it reads as dark glass) and
-           turned the right pane of the window band under the
-           board into a section of two-way mirror. A live readout
-           (the .board-live display below) writes the top of the
-           index onto the board's screen. One spot, one submenu:
-           the whole board opens the live market board panel —
-           read-only, like every showroom surface; trading stays
-           at the INtUrNvIeW table. Grounded on the plate: the
-           board's frame spans x 25.8–42.9%, y 2.0–20.2%, padded
-           a touch on every side. No name tag: the board's own
-           header names it, and the old pill under the sign is
-           gone. -->
-      <div class="board-live" id="wallBoard" aria-hidden="true"></div>
-      <button type="button" class="hotspot" data-open-tab="priceindex" style="left:25.4%;top:1.4%;width:17.9%;height:19.4%" aria-label="The menu board over ThE fLOoR — the price index: live prices, charts and coin search on the board">
+           displayed live under the sign. One spot, one submenu:
+           the live market board — read-only, like every showroom
+           surface; trading stays at the INtUrNvIeW table. Before
+           this ruling the sign opened a static panel about this
+           store being the flagship; that note now rides at the
+           head of the index panel itself. Grounded on the plate:
+           the sign spans x 24.1–43.5%, y 4.4–16.9%, padded a
+           touch on every side. It hugs the top edge of the plate,
+           so its name tag drops below the region instead of
+           floating off the frame. -->
+      <button type="button" class="hotspot tip-below" data-open-tab="priceindex" style="left:23.8%;top:3.6%;width:20%;height:13.8%" aria-label="The MeMeMaRt sign over ThE fLOoR — the price index: live prices, charts and coin search under the sign">
+        <span class="tip">The Price Index — Live Markets</span>
       </button>
       <!-- The island countertop itself opens nothing (ruled
            2026-12-14: one item, one submenu — ThE FuNdErALL
@@ -2573,7 +2530,6 @@
         : inLobby ? 'ThE fLOoR — MeMeMaRt'
         : 'ThE PuMpS — MeMeMaRt';
       closePanel();
-      if (window.WallBoard) { if (inLobby) { window.WallBoard.start(); } else { window.WallBoard.stop(); } }
       window.scrollTo(0, 0);
       schedulePanInit(name);
     }

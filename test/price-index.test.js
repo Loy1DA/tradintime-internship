@@ -20,17 +20,6 @@
  * right, the picked coin's chart as the featured item. Content
  * and behavior are unchanged — the checks below that predate the
  * restyle pass untouched; the board's shape is pinned in A.
- *
- * Correction (Eric, later still, 2026-12-15): "i meant the
- * visual in the lobby" — the menu board belongs IN THE PLATE:
- * the neon sign on ThE fLOoR's back wall is now a digital menu
- * board painted in the store's own art (same pass: the ceiling
- * became dark two-way-mirror glass — AnOn's office floor from
- * beneath — and the band's right pane a section of two-way
- * mirror). The DOM pill that floated under the sign is gone;
- * a live readout (window.WallBoard) writes the top four index
- * rows onto the painted board's screen while the visitor stands
- * in the lobby. A pins the new shape; B2 drives the readout.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -191,25 +180,8 @@ async function run() {
 
   // ---------- A. Static shape ----------
   {
-    h.check('the lobby board opens the price index', html.includes('data-open-tab="priceindex" style="left:25.4%;top:1.4%;width:17.9%;height:19.4%"'));
+    h.check('the lobby sign opens the price index', html.includes('data-open-tab="priceindex" style="left:23.8%;top:3.6%;width:20%;height:13.8%"'));
     h.eq('exactly one spot opens the price index', (html.match(/data-open-tab="priceindex"/g) || []).length, 1);
-    h.check('the pill under the sign is gone', !html.includes('The Price Index — Live Markets'));
-    h.check('the wall readout display exists', html.includes('class="board-live" id="wallBoard"'));
-    h.check('the readout is seated on the board screen', html.includes('left:26.6%;top:9.3%;width:15.6%;height:10.3%'));
-    h.check('entering the lobby starts the wall board', html.includes('if (inLobby) { window.WallBoard.start(); }'));
-    h.check('leaving the lobby stops the wall board', html.includes('window.WallBoard.stop();'));
-
-    const wbStart = appJs.indexOf('// ---- The wall board');
-    const wbEnd = appJs.indexOf('window.WallBoard = WallBoard');
-    const wb = appJs.slice(wbStart, wbEnd);
-    h.check('the wall board module exists in app.js', wbStart > -1 && wbEnd > wbStart);
-    h.check('the wall board reads only the markets route', wb.includes("api('/api/markets')") && (wb.match(/api\('/g) || []).length === 1);
-    for (const banned of ['/api/trade', '/api/orders', '/api/account', '/api/watchlist', '/api/alerts', '/api/internship', '/api/whats-cooking', '/api/markets/launches', '/api/markets/search', '/api/markets/candles']) {
-      h.check(`the wall board never touches ${banned}`, !wb.includes(banned));
-    }
-    h.check('the wall board writes at most four rows', wb.includes('slice(0, 4)'));
-    h.check('a stubbed read writes nothing', wb.includes("payload.stubbed === true") && wb.includes("host.innerHTML = '';"));
-    h.check('a stale read is labeled on the face', wb.includes('Last good read'));
     h.check('the sign no longer opens the flagship panel', !html.includes('data-open-tab="flagship"'));
     h.eq('the flagship tabpage is gone', (html.match(/data-tabpage="flagship"/g) || []).length, 0);
     h.eq('the price index tabpage exists exactly once', (html.match(/data-tabpage="priceindex"/g) || []).length, 1);
@@ -329,38 +301,6 @@ async function run() {
     h.check('a stubbed payload shows NO prices', !stub.getEl('pi-index').innerHTML.includes('$0.00') && !stub.getEl('pi-index').innerHTML.includes('Bitcoin'));
     h.check('the stub status says the lanes are not answering', stub.getEl('pi-status').textContent.includes('not answering'));
     stub.sandbox.window.PriceIndex.close();
-  }
-
-  // ---------- B2. The wall board readout ----------
-  {
-    const fifth = { id: 'fifth', name: 'Fifth', symbol: 'fif', current_price: 1, price_change_percentage_24h: 0.5, market_cap_rank: 9, source: 'jupiter', sparkline_in_7d: { price: [] } };
-    const d = loadPanel({ markets: [BTC, SOL, ALPHA, WIRE, fifth], stubbed: false, fetchedAt: '2026-12-15T17:00:00.000Z' });
-    await tick(30);
-    const logAtStart = d.fetchLog.length;
-    await d.sandbox.window.WallBoard.start();
-    const face = d.getEl('wallBoard').innerHTML;
-    h.check('the wall board writes the head of the index', face.includes('BTC') && face.includes('$100,000.00') && face.includes('SOL'));
-    h.check('the wall board caps at four rows', (face.match(/bl-row/g) || []).length === 4 && !face.includes('FIF'));
-    h.check('the wall board signs its moves', face.includes('+2.50%') && face.includes('-1.25%'));
-    const wbFetches = d.fetchLog.slice(logAtStart);
-    h.check('the wall board read only the markets route', wbFetches.length > 0 && wbFetches.every((f) => f.url === '/api/markets' && f.method === 'GET'));
-    d.sandbox.window.WallBoard.stop();
-    h.check('stopping the wall board is clean', true);
-
-    const staleW = loadPanel({ markets: [BTC], stubbed: false, stale: true, fetchedAt: '2026-12-15T17:00:00.000Z' });
-    await tick(30);
-    await staleW.sandbox.window.WallBoard.start();
-    h.check('a stale read is labeled on the board face', staleW.getEl('wallBoard').innerHTML.includes('Last good read'));
-    staleW.sandbox.window.WallBoard.stop();
-
-    const stubW = loadPanel({
-      markets: [{ id: 'bitcoin', symbol: 'btc', name: 'Bitcoin', current_price: 0, price_change_percentage_24h: 0, market_cap_rank: 1, sparkline_in_7d: { price: [] } }],
-      stubbed: true, fetchedAt: '2026-12-15T17:00:00.000Z',
-    });
-    await tick(30);
-    await stubW.sandbox.window.WallBoard.start();
-    h.check('a stubbed read leaves the painted board blank', stubW.getEl('wallBoard').innerHTML === '');
-    stubW.sandbox.window.WallBoard.stop();
   }
 
   return h.done();
