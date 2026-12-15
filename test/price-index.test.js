@@ -206,7 +206,7 @@ async function run() {
     h.check('the chart sits on the board as the featured item', page.includes('class="mb-feature"') && page.includes('Featured'));
 
     const lobbyMap = html.slice(html.indexOf("id: 'lobby'"), html.indexOf("id: 'bathroom'"));
-    h.check('the directory lists the price index on ThE fLOoR', lobbyMap.includes("['priceindex', 'The Price Index · Live Markets']"));
+    h.check('the directory lists the price index on ThE fLOoR', lobbyMap.includes("['priceindex', 'The Daily Menu · Live Markets']"));
     h.check('the directory no longer lists the flagship panel', !lobbyMap.includes("'flagship'"));
 
     h.check('the exterior big sign still opens the brand panel', html.includes('class="hotspot sign-spot-out" data-open-tab="brand"'));
