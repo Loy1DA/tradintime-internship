@@ -110,7 +110,64 @@ async function refresh() {
   renderSeasonBanner();
   renderOrders();
   renderAlerts();
+  renderJournal();
+  loadFng();
 }
+
+/**
+ * The journal (baseline block 7, UvU's pattern): the whole ledger
+ * as a reading surface — every open and close with its size, its
+ * fill (slippage disclosed where the fill simulated it), its
+ * reason in the trader's own words, and its trigger: manual, or
+ * the automation that placed it (a plan exit, a limit fill, a DCA
+ * run). The export links under it download this same ledger.
+ */
+async function renderJournal() {
+  if (!address) return;
+  let trades;
+  try { trades = (await api('/api/trades')).trades || []; } catch { return; }
+  const rows = [...trades].reverse();
+  $('journal').innerHTML = rows.length ? `<table><tr><th>When</th><th></th><th>Token</th><th>Size</th><th>Fill</th><th>P&amp;L</th><th>Reason</th><th>Placed by</th></tr>${rows.map((t) => `
+    <tr><td>${esc(new Date(t.ts).toLocaleString())}</td><td>${t.type === 'open' ? 'BUY' : 'SELL'}</td>
+    <td>${esc(t.name || t.coinId)} (${esc(String(t.symbol || '').toUpperCase())})</td>
+    <td>${fmtUsd(t.sizeUsd)}</td><td>${fmtUsd(t.price)}${t.slippagePct != null ? ` <span class="muted">(slip ${esc(String(t.slippagePct))}%)</span>` : ''}</td>
+    <td>${t.type === 'close' ? `<span class="${(t.pnl || 0) >= 0 ? 'pos' : 'neg'}">${fmtUsd(t.pnl || 0)}</span>` : '<span class="muted">—</span>'}</td>
+    <td>${t.reason ? esc(t.reason) : '<span class="muted">—</span>'}</td>
+    <td>${t.trigger ? esc(t.trigger) : '<span class="muted">you</span>'}</td></tr>`).join('')}</table>`
+    : '<p class="muted">No trades yet.</p>';
+}
+
+/** The Fear & Greed meter: the keyless index, labeled with its own classification. */
+async function loadFng() {
+  const el = $('fng-meter');
+  if (!el) return;
+  try {
+    const r = await api('/api/sentiment/fear-greed');
+    el.textContent = r && r.available
+      ? `Fear & Greed: ${r.value} — ${r.classification}${r.stale ? ' (last good read)' : ''}`
+      : '';
+  } catch { el.textContent = ''; }
+}
+
+/**
+ * Hotkeys (baseline block 7): / focuses search, L the launch
+ * board, W What's Cooking, Esc closes the ticket or steps back
+ * from the token view. Typing in a field is never hijacked —
+ * except Esc, which is how you leave a field's business too.
+ */
+if (typeof document.addEventListener === 'function') document.addEventListener('keydown', (e) => {
+  const tag = e.target && e.target.tagName ? String(e.target.tagName).toLowerCase() : '';
+  const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+  if (e.key === 'Escape') {
+    if (!$('trade-modal').classList.contains('hidden')) { $('trade-modal').classList.add('hidden'); return; }
+    if (detailCoinId) { backToMarkets(); if (address) renderMarkets(); }
+    return;
+  }
+  if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '/') { e.preventDefault(); $('market-search').focus(); }
+  else if (e.key === 'l' || e.key === 'L') { $('launches-toggle').click(); }
+  else if (e.key === 'w' || e.key === 'W') { $('cooking-toggle').click(); }
+});
 
 /**
  * The pre-season gate, on the desk's face: while Paper Cycle 1 has
@@ -273,8 +330,10 @@ function renderAccount() {
   // options"): quarter steps plus a custom whole percent, all of
   // them the same serialized close on the server — the fraction is
   // the only difference, and the server validates it the same way.
-  $('positions').innerHTML = pos.length ? `<table><tr><th>Token</th><th>Qty</th><th>Entry</th><th>Plan</th><th>Sell</th></tr>${pos.map((p) => `
+  $('positions').innerHTML = pos.length ? `<table><tr><th>Token</th><th>Qty</th><th>Entry</th><th>Now</th><th>Unrealised</th><th>Plan</th><th>Sell</th></tr>${pos.map((p) => `
     <tr><td>${esc(p.name)} (${esc(String(p.symbol).toUpperCase())})</td><td>${p.qty.toFixed(4)}</td><td>${fmtUsd(p.entryPrice)}</td>
+    <td>${p.currentPrice != null ? fmtUsd(p.currentPrice) : '<span class="muted">—</span>'}</td>
+    <td>${p.unrealisedPnl != null ? `<span class="${p.unrealisedPnl >= 0 ? 'pos' : 'neg'}">${fmtUsd(p.unrealisedPnl)} (${p.unrealisedPct != null ? fmtPct(p.unrealisedPct) : '—'})</span>` : '<span class="muted">—</span>'}</td>
     <td>${p.plan ? `target ${p.plan.targetPct != null ? fmtPct(p.plan.targetPct * 100) : '—'}, stop ${p.plan.stopPct != null ? fmtPct(p.plan.stopPct * 100) : '—'}${p.plan.trailingStopPct != null ? `, trail ${fmtPct(p.plan.trailingStopPct * 100)}${p.peakPrice != null ? ` (peak ${fmtUsd(p.peakPrice)})` : ''}` : ''}` : 'no plan'}</td>
     <td><span class="row">${[25, 50, 75].map((pct) => `<button data-close="${p.id}" data-pct="${pct}">${pct}%</button>`).join(' ')}
     <button data-close="${p.id}" data-pct="100">All</button>
@@ -721,6 +780,7 @@ function renderMarkets() {
     ? source.filter((c) => String(c.name).toLowerCase().includes(q) || String(c.symbol).toLowerCase().includes(q) || String(c.id).toLowerCase() === q)
     : source;
   if (watchOnly && !inLaunches) shown = shown.filter((c) => watchlist.includes(c.id));
+  if (!inLaunches) shown = applyScreener(shown);
   const page = shown.slice(0, RENDER_LIMIT);
   $('market-count').textContent = inLaunches
     ? `${shown.length} new launches on the wire`
@@ -732,9 +792,21 @@ function renderMarkets() {
     <td class="${(c.price_change_percentage_24h || 0) >= 0 ? 'pos' : 'neg'}">${fmtPct(c.price_change_percentage_24h)}</td>
     <td class="muted">${esc(c.source || '—')}</td>
     <td>${c.risk ? `<span class="${RISK_CLASS[c.risk.band] || 'muted'}">${esc(riskBadgeText(c.risk))}</span>` : '<span class="muted">—</span>'}${c.security ? `<br><span class="muted">${esc(goplusSummaryText(c.security))}</span>` : ''}</td>
-    <td>${c.viewOnly ? `<span class="muted" title="${esc(c.viewOnlyReason || '')}">View only</span>` : `<button data-buy="${esc(c.id)}">Buy</button>`} <button data-watch="${esc(c.id)}" title="Star this token">${watchlist.includes(c.id) ? '★' : '☆'}</button></td></tr>`).join('')}</table>`
+    <td>${c.viewOnly ? `<span class="muted" title="${esc(c.viewOnlyReason || '')}">View only</span>` : `<button data-buy="${esc(c.id)}">Buy</button> <button data-quickbuy="${esc(c.id)}" data-amt="25" title="One-click buy, $25 paper, no plan">$25</button> <button data-quickbuy="${esc(c.id)}" data-amt="100" title="One-click buy, $100 paper, no plan">$100</button>`} <button data-watch="${esc(c.id)}" title="Star this token">${watchlist.includes(c.id) ? '★' : '☆'}</button></td></tr>`).join('')}</table>`
     : (inLaunches ? '<p class="muted">The launch wire is quiet right now.</p>' : '<p class="muted">No tokens match that search.</p>');
   for (const b of document.querySelectorAll('[data-buy]')) b.addEventListener('click', () => openTradeBox(b.dataset.buy));
+  for (const b of document.querySelectorAll('[data-quickbuy]')) b.addEventListener('click', async () => {
+    // 1-click preset buy: a plain market buy at the preset size,
+    // no plan — the ticket is for planned trades; this is for
+    // speed. The server's answer (including the pre-season gate's
+    // sentence) is the result either way.
+    b.disabled = true;
+    try {
+      await api('/api/trade/open', { method: 'POST', body: JSON.stringify({ coinId: b.dataset.quickbuy, sizeUsd: Number(b.dataset.amt), reason: 'Quick buy' }) });
+      await refresh();
+    } catch (e) { alert(e.message); }
+    finally { b.disabled = false; }
+  });
   for (const b of document.querySelectorAll('[data-detail]')) b.addEventListener('click', () => showTokenDetail(b.dataset.detail));
   for (const b of document.querySelectorAll('[data-watch]')) b.addEventListener('click', async () => {
     try {
@@ -744,6 +816,34 @@ function renderMarkets() {
     } catch (e) { alert(e.message); }
   });
 }
+
+/**
+ * Screener filters (baseline block 7): minimums over the fields
+ * the payload already carries — liquidity, market cap, 24h
+ * volume — plus sorts. A row that does not carry a filtered field
+ * cannot pass that filter (the desk filters on what it can see,
+ * and says so in the filter labels); sorting is stable over the
+ * desk's own order.
+ */
+let screener = { minLiq: 0, minMcap: 0, minVol: 0, sort: '' };
+function applyScreener(rows) {
+  let out = rows;
+  if (screener.minLiq > 0) out = out.filter((c) => c.liquidity != null && c.liquidity >= screener.minLiq);
+  if (screener.minMcap > 0) out = out.filter((c) => c.market_cap != null && c.market_cap >= screener.minMcap);
+  if (screener.minVol > 0) out = out.filter((c) => c.volume24h != null && c.volume24h >= screener.minVol);
+  const key = {
+    mcap: (c) => c.market_cap ?? -1,
+    volume: (c) => c.volume24h ?? -1,
+    change: (c) => c.price_change_percentage_24h ?? -Infinity,
+    price: (c) => c.current_price ?? -1,
+  }[screener.sort];
+  if (key) out = [...out].sort((a, b) => key(b) - key(a));
+  return out;
+}
+for (const [id, key] of [['sf-liq', 'minLiq'], ['sf-mcap', 'minMcap'], ['sf-vol', 'minVol']]) {
+  $(id).addEventListener('input', () => { screener[key] = Number($(id).value) || 0; if (address) renderMarkets(); });
+}
+$('sf-sort').addEventListener('change', () => { screener.sort = $('sf-sort').value; if (address) renderMarkets(); });
 
 $('watch-toggle').addEventListener('click', () => {
   watchOnly = !watchOnly;
@@ -770,6 +870,8 @@ function openTradeBox(coinId) {
   $('tm-target').value = '';
   $('tm-stop').value = '';
   $('tm-trail').value = '';
+  $('tm-reason').value = '';
+  $('tm-slip').innerHTML = '';
   $('tm-title').textContent = `Buy ${tradeCoin.name} @ ${fmtUsd(tradeCoin.current_price)}`;
   // The risk badge shows BEFORE confirm — the last honest moment to
   // see it. It never disables the trade; knowing is the point.
@@ -849,6 +951,13 @@ async function previewFlags() {
       parts.push('<p class="note">No pre-trade flags on this ticket.</p>');
     }
     $('tm-flags').innerHTML = parts.join('');
+    // Slippage, quoted before the fill (baseline block 7): when
+    // the token's row carries liquidity, the paper fill crosses
+    // the spread by the band — the ticket says the expected cost
+    // up front, and the record discloses the actual.
+    $('tm-slip').innerHTML = r.slippagePct != null
+      ? `<p class="muted">Paper fills on this token simulate slippage of about ${esc(String(r.slippagePct))}% (its pooled liquidity sets the band) — the fill price, not the quote, is what your position carries.</p>`
+      : '';
   } catch { /* the flags are advice; their absence blocks nothing */ }
 }
 
@@ -950,13 +1059,25 @@ $('trade-modal').addEventListener('click', (e) => {
   if (e && e.target === $('trade-modal')) $('trade-modal').classList.add('hidden');
 });
 for (const id of ['tm-size', 'tm-target', 'tm-stop', 'tm-trail']) $(id).addEventListener('input', schedulePreview);
+for (const b of document.querySelectorAll('[data-size-pct]')) {
+  b.addEventListener('click', () => {
+    if (!account) return;
+    const pct = Number(b.dataset.sizePct);
+    $('tm-size').value = Math.max(1, Math.floor(account.cash * pct) / 100);
+    schedulePreview();
+  });
+}
+for (const b of document.querySelectorAll('[data-reason-chip]')) {
+  b.addEventListener('click', () => { $('tm-reason').value = b.dataset.reasonChip; });
+}
 $('tm-confirm').addEventListener('click', async () => {
   const sizeUsd = Number($('tm-size').value);
   const t = $('tm-target').value === '' ? null : Number($('tm-target').value) / 100;
   const s = $('tm-stop').value === '' ? null : Number($('tm-stop').value) / 100;
   const trail = $('tm-trail').value === '' ? null : Number($('tm-trail').value) / 100;
+  const reason = $('tm-reason').value.trim() || null;
   try {
-    const r = await api('/api/trade/open', { method: 'POST', body: JSON.stringify({ coinId: tradeCoin.id, sizeUsd, targetPct: t, stopPct: s, trailingStopPct: trail }) });
+    const r = await api('/api/trade/open', { method: 'POST', body: JSON.stringify({ coinId: tradeCoin.id, sizeUsd, targetPct: t, stopPct: s, trailingStopPct: trail, reason }) });
     // A placed buy closes the ticket and returns the trader to the
     // desk, new position on it (Eric, 2026-12-15: "when you buy,
     // the window stays"). The open's findings live in the notebook

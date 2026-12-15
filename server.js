@@ -98,6 +98,7 @@ const { createInternship } = require('./lib/internship');
 const { createPlanEngine } = require('./lib/orders');
 const { createAlertEngine } = require('./lib/alerts');
 const { createDiligence } = require('./lib/diligence');
+const { createFearGreed } = require('./lib/feargreed');
 const { createSeasonGate } = require('./lib/season');
 const { createMirror } = require('./lib/wallet/mirror');
 const { createAccessGate } = require('./lib/access');
@@ -193,6 +194,7 @@ function buildApp({
   walletData = null,
   safety = null,
   season = null,
+  fearGreed = null,
 } = {}) {
   const proofs = createProofStore({ now });
   const providers = createWalletProviders({ proofStore: proofs, enabled: walletProviders, privy: resolvePrivyConfig(privy), now });
@@ -231,7 +233,8 @@ function buildApp({
   // daily rotations. It is only STARTED by the main entrypoint —
   // tests build apps freely without arming timers.
   const backups = dataFile ? createBackupScheduler({ file: dataFile, now }) : null;
-  return { proofs, providers, store, market, desk, internship, wallet, mirror, season: seasonGate, safety: safetyLane, orders, alerts, diligence, dataFile, backups };
+  const fearGreedLane = fearGreed || createFearGreed({ now });
+  return { proofs, providers, store, market, desk, internship, wallet, mirror, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile, backups };
 }
 
 function readCookie(req, name) {
@@ -513,11 +516,50 @@ function createServer(app) {
         });
       }
 
+      if (p === '/api/sentiment/fear-greed' && req.method === 'GET') {
+        // Public, like the markets: the keyless Alternative.me
+        // index, cached an hour server-side. Unavailable reads
+        // say so; nothing is invented.
+        return send(res, 200, await app.fearGreed.read());
+      }
+
       // ---- everything below is proof-gated: the address comes from the proof ----
       if (p === '/api/account' && req.method === 'GET') {
         const address = gate(req, res); if (!address) return;
         await app.desk.observeOwnPositions(address);
-        return send(res, 200, app.internship.state(address));
+        const st = app.internship.state(address);
+        // Positions ride marked at current prices (unrealised
+        // PnL per position) — display copies; the stored
+        // positions are never written by a read.
+        try { st.positions = await app.desk.markPositions(address); } catch { /* plain positions ride instead */ }
+        return send(res, 200, st);
+      }
+      if (p === '/api/trades/export' && req.method === 'GET') {
+        // The player's own ledger, downloadable (baseline block
+        // 7). Proof-gated like every account read; the export is
+        // built from the same records the journal shows.
+        const address = gate(req, res); if (!address) return;
+        const account = app.store.accountFor(address);
+        const format = String(url.searchParams.get('format') || 'json').toLowerCase();
+        if (format === 'csv') {
+          const cell = (v) => (v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+          const head = ['ts', 'iso', 'type', 'coinId', 'symbol', 'sizeUsd', 'price', 'qty', 'sellPct', 'pnl', 'slippagePct', 'reason', 'trigger'];
+          const lines = [head.join(',')].concat(account.trades.map((t) => head.map((k) => cell(
+            k === 'iso' ? new Date(t.ts).toISOString()
+              : k === 'pnl' ? (t.pnl != null ? t.pnl : (t.type === 'open' ? 0 : null))
+                : t[k],
+          )).join(',')));
+          res.writeHead(200, {
+            'content-type': 'text/csv; charset=utf-8',
+            'content-disposition': 'attachment; filename="tradintime-trades.csv"',
+          });
+          return res.end(lines.join('\n') + '\n');
+        }
+        res.writeHead(200, {
+          'content-type': 'application/json; charset=utf-8',
+          'content-disposition': 'attachment; filename="tradintime-trades.json"',
+        });
+        return res.end(JSON.stringify({ address, exportedAt: new Date().toISOString(), trades: account.trades }, null, 2));
       }
       if (p === '/api/wallet/overview' && req.method === 'GET') {
         // The address comes from the proof, never from the request —

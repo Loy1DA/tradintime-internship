@@ -1499,6 +1499,21 @@
                 <div class="row">
                   <label>Search <input id="market-search" type="search" placeholder="any token — name, symbol, or mint address"></label>
                   <span id="market-count" class="muted"></span>
+                  <span id="fng-meter" class="muted"></span>
+                </div>
+                <div class="row screener-filters">
+                  <label>Min liquidity ($) <input id="sf-liq" type="number" min="0" step="any" placeholder="any"></label>
+                  <label>Min market cap ($) <input id="sf-mcap" type="number" min="0" step="any" placeholder="any"></label>
+                  <label>Min 24h volume ($) <input id="sf-vol" type="number" min="0" step="any" placeholder="any"></label>
+                  <label>Sort
+                    <select id="sf-sort">
+                      <option value="">desk order</option>
+                      <option value="mcap">market cap</option>
+                      <option value="volume">24h volume</option>
+                      <option value="change">24h move</option>
+                      <option value="price">price</option>
+                    </select>
+                  </label>
                 </div>
                 <div id="markets" class="muted">Sign in to load the desk.</div>
               </div>
@@ -1516,6 +1531,12 @@
               <div id="positions"></div>
               <h4>Closed positions <span class="muted">(this attempt)</span></h4>
               <div id="closed-positions"><p class="muted">Nothing closed yet.</p></div>
+              <h4>Journal <span class="muted">(every trade — its reason, and what placed it)</span></h4>
+              <div id="journal"><p class="muted">No trades yet.</p></div>
+              <p class="muted">Take the ledger with you:
+                <a href="/api/trades/export?format=csv" download>Export CSV</a> ·
+                <a href="/api/trades/export?format=json" download>Export JSON</a>
+              </p>
             </section>
 
             <section id="orders-panel" class="card hidden">
@@ -2211,9 +2232,25 @@
   <div class="modal-box">
     <h3 id="tm-title">Trade</h3>
     <label>Size (paper $) <input id="tm-size" type="number" min="1" step="any"></label>
+    <div class="row">
+      <span class="muted">Size from cash:</span>
+      <button type="button" data-size-pct="25">25%</button>
+      <button type="button" data-size-pct="50">50%</button>
+      <button type="button" data-size-pct="75">75%</button>
+      <button type="button" data-size-pct="100">Max</button>
+    </div>
     <label>Target % (gain) <input id="tm-target" type="number" min="0" step="any" placeholder="e.g. 20"></label>
     <label>Stop % (loss) <input id="tm-stop" type="number" min="0" step="any" placeholder="e.g. 10"></label>
     <label>Trailing stop % (give-back from the peak) <input id="tm-trail" type="number" min="0" step="any" placeholder="optional"></label>
+    <label>Reason <input id="tm-reason" type="text" maxlength="140" placeholder="why this trade — your journal reads it back"></label>
+    <div class="row">
+      <span class="muted">Reason:</span>
+      <button type="button" data-reason-chip="Planned">Planned</button>
+      <button type="button" data-reason-chip="Setup">Setup</button>
+      <button type="button" data-reason-chip="News">News</button>
+      <button type="button" data-reason-chip="Hunch">Hunch</button>
+    </div>
+    <div id="tm-slip"></div>
     <p class="muted">Target and stop are set <em>before</em> entry — that's the plan your grade reads. And the plan <em>executes</em>: when the price reaches your target or stop, the desk sells for you and the record says which fired.</p>
     <div id="tm-risk"></div>
     <div id="tm-flags"></div>
