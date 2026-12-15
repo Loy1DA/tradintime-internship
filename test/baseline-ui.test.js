@@ -63,7 +63,7 @@ const LAUNCH_GRAD = {
   launchedAt: Date.now() - 500 * 60000, lifecycle: 'graduated', liquidity: 900000,
 };
 
-function loadDesk() {
+function loadDesk({ cash = 10000 } = {}) {
   const els = new Map();
   const getEl = (id) => {
     if (!els.has(id)) els.set(id, makeEl(id, ['trade-modal', 'privy-box', 'privy-code-row', 'desk-cooking', 'token-detail'].includes(id)));
@@ -72,6 +72,7 @@ function loadDesk() {
   const buyButton = makeEl('buy-coin-a', false); buyButton.dataset.buy = 'coin-a';
   const detailButton = makeEl('detail-coin-a', false); detailButton.dataset.detail = 'coin-a';
   const sizeChip = makeEl('chip-50', false); sizeChip.dataset.sizePct = '50';
+  const maxChip = makeEl('chip-100', false); maxChip.dataset.sizePct = '100';
   const reasonChip = makeEl('chip-planned', false); reasonChip.dataset.reasonChip = 'Planned';
   let lastQuickBuy = null;
   const tradeOpens = [];
@@ -84,7 +85,7 @@ function loadDesk() {
     '/api/health': () => ({ privyAppId: null, providers: ['phantom'] }),
     '/api/auth/session': () => ({ proven: true, address: 'TestAddress1111111111111111111111111111' }),
     '/api/account': () => ({
-      status: 'intern', attempt: 1, cash: 10000, realized: 0,
+      status: 'intern', attempt: 1, cash, realized: 0,
       positions: [{
         id: 'pos1', coinId: 'coin-a', name: 'Alpha', symbol: 'alp', qty: 10, entryPrice: 10,
         plan: null, lots: [], events: [], currentPrice: 15, unrealisedPnl: 50, unrealisedPct: 50,
@@ -120,6 +121,7 @@ function loadDesk() {
   const fetchStub = async (url, opts = {}) => {
     const route = routes[url];
     if (!route) throw new Error(`unstubbed fetch ${url}`);
+    if (route.__fail) throw new Error(route.__fail); // a transport-level failure, thrown before any response exists
     return { ok: true, status: 200, json: async () => route(opts) };
   };
   const documentStub = {
@@ -128,7 +130,7 @@ function loadDesk() {
     querySelectorAll: (sel) => {
       if (sel === '[data-buy]') return [buyButton];
       if (sel === '[data-detail]') return [detailButton];
-      if (sel === '[data-size-pct]') return [sizeChip];
+      if (sel === '[data-size-pct]') return [sizeChip, maxChip];
       if (sel === '[data-reason-chip]') return [reasonChip];
       if (sel === '[data-quickbuy]') {
         lastQuickBuy = makeEl('qb', false);
@@ -148,7 +150,7 @@ function loadDesk() {
   const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
   vm.runInContext(src, ctx, { filename: 'app.js' });
   const keydown = async (event) => { for (const fn of docHandlers.keydown || []) await fn(event); };
-  return { ctx, getEl, buyButton, detailButton, sizeChip, reasonChip, tradeOpens, alerts, keydown, getLastQuickBuy: () => lastQuickBuy };
+  return { ctx, getEl, buyButton, detailButton, sizeChip, maxChip, reasonChip, tradeOpens, alerts, keydown, routes, getLastQuickBuy: () => lastQuickBuy };
 }
 
 async function run() {
@@ -226,6 +228,50 @@ async function run() {
   h.check('the full GoPlus flag list shows', td.includes('Mint authority is enabled'));
   h.check('dev history shows the earlier token', td.includes('Earlier Token'));
   h.check('the RugCheck risk list shows', td.includes('Low amount of LP Providers'));
+
+  // ---- Audit50 cross-checks (2026-12-15) -------------------------------------------
+  // S6 pattern (sizing chips): the Max chip must never fill MORE
+  // than the cash on hand — UvU's chip rounded $9,850.126 UP to
+  // $9,850.13 and the trade was refused. This desk's chip floors
+  // to the cent; pin it with fractional cash.
+  {
+    const d2 = loadDesk({ cash: 9850.126 });
+    for (let i = 0; i < 100 && !(d2.buyButton.handlers.click || []).length; i++) await tick(10);
+    await d2.buyButton.click();
+    await d2.maxChip.click();
+    const filled = Number(d2.getEl('tm-size').value);
+    h.eq('the Max chip fills the cash floored to the cent', String(d2.getEl('tm-size').value), '9850.12');
+    h.check('the Max chip never exceeds the cash on hand', filled <= 9850.126);
+  }
+
+  // S4 pattern (launch board): a failed launches read must keep
+  // the last good wire — an outage is not a quiet market.
+  {
+    const d3 = loadDesk();
+    for (let i = 0; i < 100 && !(d3.buyButton.handlers.click || []).length; i++) await tick(10);
+    await d3.getEl('launches-toggle').click();
+    await tick(20);
+    h.check('the board loads its wire', d3.getEl('markets').innerHTML.includes('Made It'));
+    await d3.getEl('launches-toggle').click(); // close
+    const downRoute = () => ({}); downRoute.__fail = 'launches down';
+    d3.routes['/api/markets/launches'] = downRoute;
+    await d3.getEl('launches-toggle').click(); // reopen against the outage
+    await tick(20);
+    const board = d3.getEl('markets').innerHTML;
+    h.check('a failed launches read keeps the last good wire', board.includes('Made It'));
+    h.check('…and never reads as an empty wire', !board.includes('0 of 0 launches'));
+  }
+
+  // S2 pattern (chart markers): this desk's markers come only from
+  // the signed-in account's own ledger (/api/trades), matched to
+  // the chart by coin ID — never by symbol, and there is no sample
+  // ledger to leak onto a real chart. Pin the source shape.
+  {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+    h.check('chart markers are sourced from the account ledger', src.includes("api('/api/trades')"));
+    h.check('chart markers match trades by coin ID, not symbol', src.includes('.filter((t) => t.coinId === coinId)'));
+    h.check('the showroom chart reads no ledger', src.includes('trade markers and no ledger read'));
+  }
 
   return h.done();
 }

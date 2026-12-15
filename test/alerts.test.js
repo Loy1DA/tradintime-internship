@@ -98,6 +98,38 @@ async function run() {
     h.eq('living above the level does not refire', s.fired.length, 0);
   }
 
+  // ---- Price-cross set AT the current price (Audit50, S7 regression pin) -------------
+  // The sibling app's alerts fired on the next refresh when set
+  // exactly at the going price, with no move at all. This engine is
+  // stateful: the first sweep only takes the baseline, and a fire
+  // needs a strict transition across the level — sitting on it is
+  // not a crossing. This block pins that the flaw is NOT present.
+  {
+    const w = makeWorld();
+    const addr = signIn(w, makeWallet());
+    calmCoin(w, 'calm'); // price 100
+    w.engine.createAlert(addr, { kind: 'price-cross', coinId: 'calm', targetPrice: 100, direction: 'above' });
+    w.engine.createAlert(addr, { kind: 'price-cross', coinId: 'calm', targetPrice: 100, direction: 'below' });
+    let s = await w.engine.tick();
+    h.eq('set at the price: the first sweep only takes the baseline', s.fired.length, 0);
+    s = await w.engine.tick();
+    h.eq('set at the price: no move, no fire (above)', s.fired.length, 0);
+    s = await w.engine.tick();
+    h.eq('set at the price: still no fire on the third identical sweep', s.fired.length, 0);
+    // A genuine crossing still fires: dip under the level, then
+    // cross back up through it — the 'above' rule fires, the
+    // 'below' rule (which never saw a downward transition through
+    // 100 from above) does not.
+    w.market.setPrice('calm', 99);
+    s = await w.engine.tick();
+    h.eq('dipping under the level is not itself a fire', s.fired.length, 0);
+    w.market.setPrice('calm', 100);
+    s = await w.engine.tick();
+    h.eq('crossing back up through the level fires the above rule only', s.fired.length, 1);
+    h.check('the fired rule is the above one',
+      w.store.accountFor(addr).alertFeed[0].text.includes('crossed above'));
+  }
+
   // ---- Wallet-activity: the first look is silent; new signatures fire --------------------
   {
     let sigs = [{ signature: 'sigA', blockTime: 1, failed: false }];

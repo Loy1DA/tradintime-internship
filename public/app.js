@@ -651,12 +651,14 @@ function diligenceHtml(d) {
   return parts.join('');
 }
 
-/** The insider line, client-side twin of the server's wording law. */
+/** The insider line, client-side twin of the server's wording law:
+ * counts only, the "detected" form — no still-held percentage
+ * exists to render (Audit50 killed it: the source field is not a
+ * share of supply). */
 function insiderFlagLinesClient(facts) {
   const netWord = facts.networks === 1 ? 'network' : 'networks';
   const walletPart = facts.wallets != null ? ` (${Number(facts.wallets).toLocaleString('en-US')} linked wallets)` : '';
-  const heldPart = facts.stillHeldPct != null ? ` still hold ${Number(facts.stillHeldPct).toFixed(2)}% of supply` : ' detected on this token';
-  return `<p class="flag">RugCheck insider check: ${facts.networks} insider ${netWord}${walletPart}${heldPart}.</p>`;
+  return `<p class="flag">RugCheck insider check: ${facts.networks} insider ${netWord}${walletPart} detected on this token.</p>`;
 }
 
 function showTokenDetail(coinId) {
@@ -937,9 +939,10 @@ function openTradeBox(coinId) {
  * against the ticket as it stands — oversizing, chasing, revenge
  * re-entry, the risk band — and the ticket shows them as warnings
  * with the numbers that triggered them. The same preview carries
- * RugCheck's insider-network facts for the token (linked wallets
- * and the share of supply they still hold), fetched server-side
- * only because this ticket is open. Advisory only: Confirm stays
+ * RugCheck's insider-network facts for the token (the linked-
+ * wallet networks detected on it — counts, never a still-held
+ * percentage), fetched server-side only because this ticket is
+ * open. Advisory only: Confirm stays
  * live whatever they say. Best-effort: a failed preview leaves
  * the flags area as it was; the trade itself never waits on it,
  * and the real open re-runs the same detectors for the record.
@@ -1151,8 +1154,9 @@ $('launches-toggle').addEventListener('click', async () => {
   }
   try {
     const payload = await api('/api/markets/launches');
-    launchRows = payload.markets || [];
-  } catch { launchRows = []; }
+    if (payload && Array.isArray(payload.markets)) launchRows = payload.markets;
+  } catch { /* a failed read keeps the last good wire — an outage
+    must not render as a quiet market (Audit50, S4 pattern) */ }
   marketMode = 'launches';
   if (detailCoinId) backToMarkets();
   if (address) renderMarkets();

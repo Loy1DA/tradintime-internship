@@ -37,7 +37,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 1363 checks, all must pass, no live API key needed
+npm test                    # 1398 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -243,10 +243,13 @@ are cached for six hours; a stale badge is served marked stale,
 never as fresh). `RUGCHECK_API_KEY` is optional — the public
 endpoint works keyless. The ticket also carries RugCheck's
 insider-network facts from the FULL report — how many linked-wallet
-networks (trade and transfer) a token has and what share of supply
-they still hold — fetched only when a ticket opens for that token,
-on the same six-hour cache, advisory like everything else on the
-ticket.
+networks (trade and transfer) were detected on a token, and how
+many wallets they link — fetched only when a ticket opens for that
+token, on the same six-hour cache, advisory like everything else
+on the ticket. (The report's per-network holding figure is NOT a
+share of supply — an outside audit proved it can exceed the whole
+supply — so no still-held percentage is computed or shown; counts
+only.)
 
 ## The Tier 0 baseline (2026-12-15)
 
@@ -310,7 +313,7 @@ The desk's working tools, all built on lanes the app already ran:
 ## Tests
 
 ```bash
-npm test                  # 1363 checks, all must pass, NO live API key needed
+npm test                  # 1398 checks, all must pass, NO live API key needed
 ```
 
 Twenty-nine suites (plain Node, zero dependencies, every check

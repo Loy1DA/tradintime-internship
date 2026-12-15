@@ -120,6 +120,16 @@ async function run() {
     h.eq('a fresh badge is not stale', badge.stale, false);
   }
 
+  // ---- the zero law (Audit50, S3 pattern): a 0 is unmeasured, not a fact --------
+  {
+    t = T0;
+    const zeroFetch = async () => okJson({ score: 1200, score_normalised: 12, risks: [], lpLockedPct: 0 });
+    const lane = laneWith(zeroFetch);
+    const badge = await lane.badgeForMint(MINT_SOL);
+    h.eq('a summary LP lock of 0 becomes no-data on the badge', badge.lpLockedPct, null);
+    h.check('the badge itself still lands', badge.band === 'Good');
+  }
+
   // ---- the key: sent when configured, absent keyless ----------------------------
   {
     const keyed = rugFetch(SUMMARIES);
@@ -328,6 +338,11 @@ async function run() {
     h.eq('a renounced token earns no flags', clean.flags.length, 0);
     h.eq('a clean token still reports its top holder', clean.topHolderPct, 3);
     h.eq('no payload, no signal', goplusSignal(null), null);
+    // The zero law (Audit50, S3 pattern): holder_count 0 is GoPlus's
+    // unmeasured value — it must not ride the signal as "0 holders".
+    const uncounted = goplusSignal({ ...GP_REPORTS[MINT_SOL], holder_count: '0' });
+    h.eq('a holder_count of 0 becomes no-data', uncounted.holderCount, null);
+    h.check('…while the rest of that signal still lands', uncounted.topHolderPct === 3);
     h.eq('a non-object payload, no signal', goplusSignal('nope'), null);
   }
 
@@ -472,8 +487,8 @@ async function run() {
   // ==========================================================================
   console.log('RugCheck insider networks');
 
-  // JUP-shaped: 10 networks still holding 6.49% of a 1e15-raw supply,
-  // the biggest a 3,888-wallet transfer network (the airdrop shape).
+  // JUP-shaped: 10 networks on a 1e15-raw supply, the biggest a
+  // 3,888-wallet transfer network (the airdrop shape).
   const FULL_JUP = {
     token: { supply: '1000000000000000', decimals: 6 },
     graphInsidersDetected: 4008,
@@ -512,12 +527,17 @@ async function run() {
     return fetchImpl;
   }
 
-  // ---- the facts: still-held arithmetic on the real payload shape -------------
+  // ---- the facts: counts on the real payload shape, NO percentage -------------
+  // Audit50 (2026-12-15): currentHolding is not a share of supply —
+  // the still-held percentage this section used to assert (6.49% on
+  // the JUP shape below) was arithmetic on a field that does not
+  // mean what it was divided by. The percentage is dead; the
+  // counts are what the facts carry now.
   {
     const facts = insiderFacts(FULL_JUP);
     h.eq('insider facts count the networks', facts.networks, 10);
     h.eq('insider facts count the linked wallets', facts.wallets, 4008);
-    h.check('still-held share is sum(currentHolding) / supply', Math.abs(facts.stillHeldPct - 6.49) < 1e-9);
+    h.eq('no still-held percentage is computed (Audit50)', facts.stillHeldPct, null);
     h.eq('trade networks are counted as trade', facts.types.trade, 4);
     h.eq('transfer networks are counted as transfer', facts.types.transfer, 6);
     h.eq('the largest transfer network is named by size', facts.largestTransferWallets, 3888);
@@ -529,21 +549,47 @@ async function run() {
     h.eq('…but the network still counts', noSupply.networks, 1);
   }
 
+  // ---- the WIF shape (Audit50's blocker): holdings beyond the supply -----------
+  {
+    // RugCheck's real WIF report shape: one transfer network whose
+    // currentHolding is 4.119× the token's whole supply. The old
+    // arithmetic printed "still hold 411.9% of supply" on the
+    // sibling app. Here it must print counts and no percentage.
+    const FULL_WIF = {
+      token: { supply: '1000000000', decimals: 6 },
+      graphInsidersDetected: 512,
+      insiderNetworks: [
+        { id: 'wif-net', size: 512, type: 'transfer', currentHolding: 4119000000 },
+      ],
+    };
+    const facts = insiderFacts(FULL_WIF);
+    h.eq('WIF shape: the network still counts', facts.networks, 1);
+    h.eq('WIF shape: the wallets still count', facts.wallets, 512);
+    h.eq('WIF shape: holdings past the supply yield NO percentage', facts.stillHeldPct, null);
+    const lines = insiderFlagLines(facts);
+    h.check('WIF shape: the headline uses the detected form',
+      lines[0].includes('1 insider network') && lines[0].includes('detected on this token'));
+    h.check('WIF shape: no line states a share of supply',
+      lines.every((l) => !l.includes('of supply') && !/still hold/i.test(l)));
+  }
+
   // ---- the flag lines: numbered, advisory, never "bundlers" --------------------
   {
     const lines = insiderFlagLines(insiderFacts(FULL_JUP));
-    h.check('the headline names the networks and the still-held share',
-      lines[0].includes('10 insider networks') && lines[0].includes('still hold 6.49% of supply'));
+    h.check('the headline names the networks in the detected form',
+      lines[0].includes('10 insider networks') && lines[0].includes('detected on this token'));
     h.check('the headline counts the linked wallets', lines[0].includes('4,008 linked wallets'));
+    h.check('no line states a share of supply',
+      lines.every((l) => !l.includes('of supply') && !/still hold/i.test(l)));
     h.check('the type gloss defines both kinds',
       lines.some((l) => l.includes('traded this token together') && l.includes('funded from the same source')));
     h.check('a giant transfer network carries the airdrop caveat',
       lines.some((l) => l.includes('3,888 wallets') && l.includes('airdrop')));
     h.check('no line ever says bundler', lines.every((l) => !/bundler/i.test(l)));
     h.eq('no facts → no lines', insiderFlagLines(null).length, 0);
-    const small = insiderFlagLines({ networks: 1, wallets: 48, stillHeldPct: 0.086, types: { transfer: 1 }, largestTransferWallets: 48 });
+    const small = insiderFlagLines({ networks: 1, wallets: 48, stillHeldPct: null, types: { transfer: 1 }, largestTransferWallets: 48 });
     h.check('a small network reads plainly, no airdrop caveat',
-      small[0].includes('1 insider network') && small[0].includes('still hold 0.086% of supply') && !small.some((l) => l.includes('airdrop')));
+      small[0].includes('1 insider network') && small[0].includes('detected on this token') && !small.some((l) => l.includes('airdrop')));
   }
 
   // ---- the lane: ticket-open fetch, graph corroboration, hard cache ------------
@@ -618,7 +664,9 @@ async function run() {
     const atOpen = await post('/api/trade/preview', { coinId: 'solana', sizeUsd: 0 }, cookie);
     h.eq('preview at ticket open answers 200', atOpen.res.status, 200);
     h.check('insider lines ride the preview before any size is typed',
-      Array.isArray(atOpen.body.insiderFlags) && atOpen.body.insiderFlags.some((l) => l.includes('still hold 6.49% of supply')));
+      Array.isArray(atOpen.body.insiderFlags) && atOpen.body.insiderFlags.some((l) => l.includes('10 insider networks') && l.includes('detected on this token')));
+    h.check('no insider line states a share of supply (Audit50)',
+      atOpen.body.insiderFlags.every((l) => !l.includes('of supply')));
     const sized = await post('/api/trade/preview', { coinId: 'solana', sizeUsd: 100, targetPct: 0.2, stopPct: 0.1 }, cookie);
     h.check('insider lines ride the sized preview too',
       sized.body.insiderFlags.some((l) => l.includes('10 insider networks')));

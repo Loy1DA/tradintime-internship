@@ -21,7 +21,7 @@ function lanes({ devCreated = null, authority = 'DevWa11et1111111111111111111111
   const rugcheck = {
     badgeForMint: async () => ({ level: 'good', score: 1, lpLockedPct: 62.5 }),
     insidersForMint: async () => ({
-      networks: 2, wallets: 40, types: { transfer: 2 }, stillHeldPct: 3.25, lpLockedPct: null,
+      networks: 2, wallets: 40, types: { transfer: 2 }, stillHeldPct: null, lpLockedPct: null,
       risks: [{ name: 'Mint Authority still enabled', level: 'warn' }],
     }),
   };
@@ -49,7 +49,8 @@ async function run() {
     h.eq('the LP lock comes from the badge when the report has none', panel.lpLockedPct, 62.5);
     h.eq('the GoPlus holder facts ride the panel', panel.goplus.top10HolderPct, 41.2);
     h.eq('the FULL GoPlus flag list rides, not the top-3 slice', panel.goplus.flagsAll.length, 5);
-    h.eq('the insider facts ride the panel', panel.insiders.stillHeldPct, 3.25);
+    h.eq('the insider facts ride the panel — counts, no percentage (Audit50)', panel.insiders.stillHeldPct, null);
+    h.eq('…with the network count intact', panel.insiders.networks, 2);
     h.eq('the full RugCheck risk list rides the panel', panel.rugcheckRisks.length, 1);
     h.eq('the dev wallet is named', panel.dev.authority, 'DevWa11et111111111111111111111111111111111');
     h.eq('the dev’s earlier tokens are listed', panel.dev.createdTokens.length, 1);

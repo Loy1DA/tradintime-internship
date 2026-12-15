@@ -89,7 +89,7 @@ function loadDesk() {
     '/api/trade/preview': () => ({
       findings: [{ id: 'oversized', input: 1, points: 4, text: '⚑ Oversized position — this trade is 50% of your whole account in one token.' }],
       price: 10,
-      insiderFlags: ['RugCheck insider check: 3 insider networks (120 linked wallets) still hold 4.25% of supply.'],
+      insiderFlags: ['RugCheck insider check: 3 insider networks (120 linked wallets) detected on this token.'],
     }),
     '/api/trade/open': (opts) => { tradeOpens.push(JSON.parse(opts.body)); return { record: { findings: [] } }; },
   };
@@ -136,7 +136,7 @@ async function run() {
   await tick(20);
   h.check('insider-network facts land on the ticket before any size is typed',
     getEl('tm-flags').innerHTML.includes('insider networks') &&
-    getEl('tm-flags').innerHTML.includes('still hold 4.25% of supply'));
+    getEl('tm-flags').innerHTML.includes('detected on this token'));
   getEl('tm-size').value = '5000';
   await ctx.previewFlags();
   h.check('pre-buy flags land on the ticket with their numbers',

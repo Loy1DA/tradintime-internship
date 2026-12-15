@@ -83,6 +83,48 @@ async function run() {
     h.eq('the link label survives', rows[0].profile.links[0].label, 'Twitter');
   }
 
+  // ---- DexScreener launches: a failed read never replaces the last good wire ----
+  // Audit50, S4 pattern: the sibling app cached a feed failure as an
+  // empty board over the last good one, so an outage read as a quiet
+  // market and the last-good fallback could never run. Here the lane
+  // serves its last good rows on failure AND on an empty answer.
+  {
+    let t = 1_700_000_000_000;
+    const clock = () => t;
+    const profile = { chainId: 'solana', tokenAddress: MINT, icon: null, description: 'wire', links: [] };
+    let mode = 'good';
+    const fetchImpl = async (url) => {
+      if (url.includes('/token-profiles/')) {
+        if (mode === 'down') throw new Error('dexscreener down');
+        if (mode === 'empty') return okJson([]);
+        return okJson([profile]);
+      }
+      if (url.includes('/token-pairs/')) return okJson([]);
+      throw new Error(`unexpected ${url}`);
+    };
+    const lane = createDexScreenerLane({ fetchImpl, now: clock });
+    const first = await lane.latestLaunches();
+    h.eq('the good read lands', first.length, 1);
+    t += 61_000; // past the 60s cache
+    mode = 'down';
+    const duringOutage = await lane.latestLaunches();
+    h.eq('an outage serves the last good wire', duringOutage.length, 1);
+    h.eq('…the same rows, not an empty board', duringOutage[0].id, MINT);
+    mode = 'empty';
+    const duringEmpty = await lane.latestLaunches();
+    h.eq('an empty answer serves the last good wire too', duringEmpty.length, 1);
+    mode = 'good';
+    const recovered = await lane.latestLaunches();
+    h.eq('the wire recovers on the next good read', recovered.length, 1);
+    // With nothing cached, a failure is a failure — it propagates so
+    // the caller's chain can try the next lane.
+    const coldLane = createDexScreenerLane({
+      fetchImpl: async () => { throw new Error('down cold'); }, now: clock,
+    });
+    await h.throws('a cold failure propagates (no wire to fall back on)',
+      () => coldLane.latestLaunches());
+  }
+
   // ---- Jupiter: organic score + 24h flow (§2 #7) -----------------------------
   {
     const token = {
@@ -186,6 +228,14 @@ async function run() {
     h.eq('the full risk list is kept', depth.risks.length, 4);
     h.eq('the deepest per-market LP lock wins', depth.lpLockedPct, 87);
     h.eq('an empty report has no depth', reportDepth({}), null);
+    // The zero law (Audit50, S3 pattern): an LP lock of 0 is
+    // RugCheck's unmeasured value — it becomes no-data, top-level
+    // and per-market alike, while the risk list still lands.
+    const zeroTop = reportDepth({ lpLockedPct: 0, risks: [{ name: 'R1', level: 'warn' }] });
+    h.eq('a top-level LP lock of 0 becomes no-data', zeroTop.lpLockedPct, null);
+    h.eq('…while its risk list still lands', zeroTop.risks.length, 1);
+    const zeroMarkets = reportDepth({ markets: [{ lp: { lpLockedPercentage: 0 } }], risks: [{ name: 'R1' }] });
+    h.eq('per-market LP locks of 0 become no-data', zeroMarkets.lpLockedPct, null);
     // And it rides the insider fetch: a report with depth but no
     // networks still returns facts (networks 0) instead of null.
     const fetchImpl = async (url) => {
