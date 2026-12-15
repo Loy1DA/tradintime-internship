@@ -653,10 +653,68 @@ function safetyDisagree(risk, sec) {
 // search below reaches past the loaded list into the full index.
 const RENDER_LIMIT = 250;
 
+/**
+ * The launch board (baseline block 5): the wire's rows grouped by
+ * lifecycle — New / Almost-Bonded / Graduated — with the stage's
+ * basis stated under the columns, and filters over the fields the
+ * pairs already carry (liquidity, age, text). A pairless launch
+ * has no pair to read a stage from: it sits in New, labeled
+ * view-only, which is exactly what it is.
+ */
+const LAUNCH_GROUPS = [
+  { key: 'new', title: 'New' },
+  { key: 'almost-bonded', title: 'Almost bonded' },
+  { key: 'graduated', title: 'Graduated' },
+];
+let launchFilters = { minLiq: 0, maxAgeMin: 0, q: '' };
+
+function launchRowHtml(c) {
+  return `<tr><td><button class="xlinklike" data-detail="${esc(c.id)}">${c.profile && c.profile.icon ? `<img class="launch-icon-sm" src="${esc(c.profile.icon)}" alt="" loading="lazy"> ` : ''}${esc(c.name)} (${esc(String(c.symbol || '').toUpperCase())})</button> <span class="flag">NEW LAUNCH${c.launchedAt ? ` · ${esc(ageLabel(c.launchedAt))}` : ''}</span></td>
+  <td>${c.viewOnly ? '—' : fmtUsd(c.current_price)}</td>
+  <td>${c.liquidity != null ? fmtUsd(c.liquidity) : '—'}</td>
+  <td>${c.viewOnly ? `<span class="muted" title="${esc(c.viewOnlyReason || '')}">View only</span>` : `<button data-buy="${esc(c.id)}">Buy</button>`}</td></tr>`;
+}
+
+function renderLaunchBoard(rows) {
+  const f = launchFilters;
+  const filtered = rows.filter((c) => {
+    if (f.minLiq > 0 && !(c.liquidity != null && c.liquidity >= f.minLiq)) return false;
+    if (f.maxAgeMin > 0 && c.launchedAt && (Date.now() - c.launchedAt) > f.maxAgeMin * 60000) return false;
+    if (f.q && !`${c.name} ${c.symbol || ''} ${c.id}`.toLowerCase().includes(f.q)) return false;
+    return true;
+  });
+  $('market-count').textContent = `${filtered.length} of ${rows.length} launches on the wire`;
+  const groupOf = (c) => c.lifecycle || 'new';
+  $('markets').innerHTML =
+    `<div class="row launch-filters">
+      <label>Min liquidity ($) <input id="lf-liq" type="number" min="0" step="any" value="${f.minLiq || ''}"></label>
+      <label>Max age (min) <input id="lf-age" type="number" min="0" step="any" value="${f.maxAgeMin || ''}"></label>
+      <label>Filter <input id="lf-q" type="search" value="${esc(f.q)}" placeholder="name, symbol, mint"></label>
+    </div>` +
+    LAUNCH_GROUPS.map((g) => {
+      const mine = filtered.filter((c) => groupOf(c) === g.key);
+      return `<h4>${esc(g.title)} <span class="muted">(${mine.length})</span></h4>` +
+        (mine.length
+          ? `<table><tr><th>Token</th><th>Price</th><th>Liquidity</th><th></th></tr>${mine.map(launchRowHtml).join('')}</table>`
+          : '<p class="muted">Nothing in this stage right now.</p>');
+    }).join('') +
+    `<p class="muted">Stages are read off each token's pair: still on the pump.fun bonding curve (New, or Almost bonded when its pooled liquidity nears the migration zone), or migrated onto a DEX (Graduated). DexScreener does not publish the curve % itself — the stage is the pair's honest proxy, and each token's detail page states its basis.</p>`;
+  const wire = (id, key, parse) => {
+    const el = $(id);
+    if (el) el.addEventListener('input', () => { launchFilters[key] = parse(el.value); renderMarkets(); });
+  };
+  wire('lf-liq', 'minLiq', (v) => Number(v) || 0);
+  wire('lf-age', 'maxAgeMin', (v) => Number(v) || 0);
+  wire('lf-q', 'q', (v) => v.trim().toLowerCase());
+  for (const b of document.querySelectorAll('[data-buy]')) b.addEventListener('click', () => openTradeBox(b.dataset.buy));
+  for (const b of document.querySelectorAll('[data-detail]')) b.addEventListener('click', () => showTokenDetail(b.dataset.detail));
+}
+
 function renderMarkets() {
   if (!address) { $('markets').textContent = 'Sign in to load the desk.'; $('market-count').textContent = ''; return; }
   if (detailCoinId) { showTokenDetail(detailCoinId); return; }
   const inLaunches = marketMode === 'launches';
+  if (inLaunches) { renderLaunchBoard(launchRows); return; }
   const source = inLaunches ? launchRows : markets;
   const q = marketQuery.trim().toLowerCase();
   let shown = (!inLaunches && q)

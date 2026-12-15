@@ -197,3 +197,5 @@
 .launch-profile { display: block; margin: 0.4em 0; }
 .launch-icon { width: 40px; height: 40px; border-radius: 8px; vertical-align: middle; margin-right: 0.5em; }
 .detail-stats { line-height: 1.7; }
+.launch-icon-sm { width: 18px; height: 18px; border-radius: 4px; vertical-align: middle; }
+.launch-filters { margin-bottom: 0.5em; }
