@@ -20,6 +20,7 @@ const suites = [
   require('./restructure.test'),
   require('./restructure-ui.test'),
   require('./static.test'),
+  require('./access-gate.test'),
 ];
 
 (async () => {

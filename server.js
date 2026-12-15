@@ -42,6 +42,15 @@
  *                               Eric sets it in Render; never in code,
  *                               never in chat. UNSET = the routes do
  *                               not exist (404 like any unknown route).
+ *       SITE_ACCESS_CODE      → the site access gate (lib/access.js):
+ *                               while set, every page and route but
+ *                               /api/health and the BACKUP_TOKEN-gated
+ *                               operator routes sits behind the code
+ *                               (closed-store page + one 30-day
+ *                               cookie). Eric sets it in Render while
+ *                               he is making changes; UNSET/EMPTY =
+ *                               the gate does not exist and the site
+ *                               is public — deleting it is the unlock.
  *       BACKUP_SNAPSHOTS=off  → disables the in-app rotating state
  *                               snapshots (see lib/backups.js)
  *       HELIUS_API_KEY        → the wallet lane's primary RPC + DAS
@@ -88,6 +97,7 @@ const { createDesk } = require('./lib/desk');
 const { createInternship } = require('./lib/internship');
 const { createSeasonGate } = require('./lib/season');
 const { createMirror } = require('./lib/wallet/mirror');
+const { createAccessGate } = require('./lib/access');
 
 const COOKIE = 'internship_proof';
 
@@ -266,11 +276,18 @@ function createServer(app) {
   const adminDenied = (res, status) => (status === 404
     ? send(res, 404, { error: { code: 'NOT_FOUND', reason: 'no such route' } })
     : send(res, 401, { error: { code: 'NOT_PROVEN', reason: 'bad backup token' } }));
+  // The site access gate (lib/access.js): with SITE_ACCESS_CODE
+  // unset it answers nothing and every request falls through
+  // untouched; with it set, it answers everything itself except
+  // health, the self-authenticating operator routes, and requests
+  // already holding the access cookie.
+  const access = createAccessGate();
 
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host}`);
     const p = url.pathname;
     try {
+      if (await access.handle(req, res, p)) return;
       if (p === '/api/health') {
         return send(res, 200, {
           ok: true, market: app.market.kind, providers: app.providers.list(), privyAppId: app.providers.privyAppId(),

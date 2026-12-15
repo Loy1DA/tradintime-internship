@@ -40,4 +40,10 @@ services:
       # pull stays inert. Never commit the value.
       - key: BACKUP_TOKEN
         sync: false
+      # The site access gate (lib/access.js). While this holds a
+      # value, the whole site sits behind that code — Eric sets it
+      # while making changes and deletes it to go public again.
+      # Never commit the value.
+      - key: SITE_ACCESS_CODE
+        sync: false
 

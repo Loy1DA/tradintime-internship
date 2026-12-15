@@ -37,7 +37,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 918 checks, all must pass, no live API key needed
+npm test                    # 954 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -232,10 +232,10 @@ endpoint works keyless.
 ## Tests
 
 ```bash
-npm test                  # 918 checks, all must pass, NO live API key needed
+npm test                  # 954 checks, all must pass, NO live API key needed
 ```
 
-Nineteen suites (plain Node, zero dependencies, every check
+Twenty suites (plain Node, zero dependencies, every check
 named): `auth` (challenge/verify/session, every failure code, replay and
 expiry, the unconfigured-Privy stub), `trades` (execution and cash math, frozen
 snapshots, append-only records, persistence, the HTTP wiring end to end),
@@ -318,9 +318,15 @@ placement, and the grade honestly unavailable rather than faked),
 closes the ticket, the backdrop dismisses it, the token detail's
 back button, closed positions rendering from the ledger, pre-buy
 flags on the ticket, and the What's Cooking / New launches toggles),
-and `static` (static
+`static` (static
 file serving: the store's .webp plates go out as image/webp, checked
-against the content-type the real server actually sends).
+against the content-type the real server actually sends), and
+`access-gate` (the site access gate: unset, it does not exist and
+every route behaves as before; set, pages and static files answer
+with the closed-store page, API routes refuse with a human error,
+health and the token-gated operator routes stay exempt under their
+own checks, a wrong code is refused with a human sentence, and the
+right code sets the 30-day cookie the real site then serves).
 
 ## Architecture
 
@@ -350,6 +356,11 @@ lib/
                            until Paper Cycle 1 opens (Jan 4, 2027,
                            00:00 America/New_York); PRESEASON_OPERATORS
                            exempts Eric's test accounts by address
+  access.js                the site access gate: with SITE_ACCESS_CODE
+                           set, the whole site runs behind the code
+                           pre-launch (closed-store page, one 30-day
+                           cookie; health and the operator routes stay
+                           exempt); unset, the gate does not exist
   wallet/rpc.js            the RPC failover client behind it: Helius
                            → QuickNode → Alchemy → Solana public RPC,
                            per-lane health, every lane env-gated
