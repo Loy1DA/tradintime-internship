@@ -70,9 +70,12 @@ email sign-in fails closed and Phantom sign-in works untouched.
 - **On-chain wallet reads:** `GET /api/wallet/overview` serves the
   session-proven address's own SOL balance, token holdings, and recent
   activity, capped at 30 days / 300 signatures. On the live app these
-  reads run on the Solana public RPC with plain token-account reads;
-  the code also supports Helius DAS holdings and a Helius → QuickNode
-  → Alchemy failover when keys are set (none are set in production).
+  reads walk a Helius → QuickNode → Alchemy → Solana public RPC
+  failover (first healthy answer wins), with Helius DAS holdings when
+  Helius serves the read. All four lanes are configured in production;
+  the keyed lanes (Helius, QuickNode, Alchemy) are configured on but
+  not yet proven, because only a signed-in wallet overview exercises
+  them.
   The address comes from the
   proof, never from the request — a session can only read its own wallet.
 - **Token risk:** RugCheck reports are resolved per Solana mint and
@@ -167,8 +170,9 @@ default `jupiter,dexscreener,coingecko` — `pyth` stays a valid name
 but is parked, out of the default) · `JUPITER_API_KEY`
 (optional — the Jupiter lane runs keyless without it) ·
 `HELIUS_API_KEY` / `QUICKNODE_RPC_URL` / `ALCHEMY_API_KEY` /
-`SOLANA_RPC_URL` (all optional — the wallet lane's RPC chain; with
-none set, wallet reads run on the Solana public RPC alone) ·
+`SOLANA_RPC_URL` (all optional — the wallet lane's RPC chain; the
+first three are set in production, and with none set, wallet reads
+run on the Solana public RPC alone) ·
 `RUGCHECK_API_KEY` (optional — the badge lane runs keyless without it) ·
 `GOPLUS_API_KEY` (optional — the GoPlus lane runs keyless on the open
 Solana beta endpoint without it; when set, it rides as a Bearer token).
