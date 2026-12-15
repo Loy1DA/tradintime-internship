@@ -37,7 +37,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 954 checks, all must pass, no live API key needed
+npm test                    # 996 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -227,12 +227,17 @@ ticket shows the badge before confirm; the badge is information,
 never a gate, and a RugCheck outage simply removes badges (reports
 are cached for six hours; a stale badge is served marked stale,
 never as fresh). `RUGCHECK_API_KEY` is optional — the public
-endpoint works keyless.
+endpoint works keyless. The ticket also carries RugCheck's
+insider-network facts from the FULL report — how many linked-wallet
+networks (trade and transfer) a token has and what share of supply
+they still hold — fetched only when a ticket opens for that token,
+on the same six-hour cache, advisory like everything else on the
+ticket.
 
 ## Tests
 
 ```bash
-npm test                  # 954 checks, all must pass, NO live API key needed
+npm test                  # 996 checks, all must pass, NO live API key needed
 ```
 
 Twenty suites (plain Node, zero dependencies, every check

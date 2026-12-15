@@ -501,11 +501,13 @@ function openTradeBox(coinId) {
  * buy the way UvU does"). The server runs the open detectors
  * against the ticket as it stands — oversizing, chasing, revenge
  * re-entry, the risk band — and the ticket shows them as warnings
- * with the numbers that triggered them. Advisory only: Confirm
- * stays live whatever they say. Best-effort: a failed preview
- * leaves the flags area as it was; the trade itself never waits
- * on it, and the real open re-runs the same detectors for the
- * record.
+ * with the numbers that triggered them. The same preview carries
+ * RugCheck's insider-network facts for the token (linked wallets
+ * and the share of supply they still hold), fetched server-side
+ * only because this ticket is open. Advisory only: Confirm stays
+ * live whatever they say. Best-effort: a failed preview leaves
+ * the flags area as it was; the trade itself never waits on it,
+ * and the real open re-runs the same detectors for the record.
  */
 let previewTimer = null;
 let previewSeq = 0;
@@ -518,15 +520,22 @@ async function previewFlags() {
     targetPct: $('tm-target').value === '' ? null : Number($('tm-target').value) / 100,
     stopPct: $('tm-stop').value === '' ? null : Number($('tm-stop').value) / 100,
   };
-  if (!(body.sizeUsd > 0)) { $('tm-flags').innerHTML = ''; return; }
   try {
     const r = await api('/api/trade/preview', { method: 'POST', body: JSON.stringify(body) });
     if (seq !== previewSeq) return; // a newer keystroke owns the ticket now
     const flags = (r.findings || []).filter((f) => (f.points || 0) > 0);
-    $('tm-flags').innerHTML = flags.length
-      ? `<p class="muted">RemBo's pre-trade flags — warnings, not blocks. The trade stays yours:</p>` +
-        flags.map((f) => `<p class="flag">${esc(f.text)}</p>`).join('')
-      : '<p class="note">No pre-trade flags on this ticket.</p>';
+    const insider = Array.isArray(r.insiderFlags) ? r.insiderFlags : [];
+    const parts = [];
+    // Insider facts are about the token, not the size: they show
+    // from the moment the ticket opens, before any size is typed.
+    if (insider.length) parts.push(insider.map((line) => `<p class="flag">${esc(line)}</p>`).join(''));
+    if (flags.length) {
+      parts.push(`<p class="muted">RemBo's pre-trade flags — warnings, not blocks. The trade stays yours:</p>` +
+        flags.map((f) => `<p class="flag">${esc(f.text)}</p>`).join(''));
+    } else if (body.sizeUsd > 0 && !insider.length) {
+      parts.push('<p class="note">No pre-trade flags on this ticket.</p>');
+    }
+    $('tm-flags').innerHTML = parts.join('');
   } catch { /* the flags are advice; their absence blocks nothing */ }
 }
 

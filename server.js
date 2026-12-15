@@ -87,7 +87,7 @@ const { AppError, HTTP_STATUS } = require('./lib/errors');
 const { createProofStore } = require('./lib/wallet/proof');
 const { createWalletProviders } = require('./lib/wallet/providers');
 const { createWalletData } = require('./lib/wallet/helius');
-const { createRugCheckLane } = require('./lib/safety/rugcheck');
+const { createRugCheckLane, insiderFlagLines } = require('./lib/safety/rugcheck');
 const { createGoPlusLane } = require('./lib/safety/goplus');
 const { createJupiterLane } = require('./lib/market/jupiter');
 const { createStore } = require('./lib/store');
@@ -510,7 +510,25 @@ function createServer(app) {
         // the real open re-runs the same detectors at execution.
         const address = gate(req, res); if (!address) return;
         const body = await readJson(req);
-        return send(res, 200, await app.desk.previewOpen(address, body));
+        const preview = await app.desk.previewOpen(address, body);
+        // RugCheck insider networks ride the same before-confirm
+        // moment: the FULL report (heavy) is fetched only here,
+        // when a ticket is open for one token, and cached hard in
+        // the lane. Factual lines with numbers, never a block; any
+        // failure — no verified mint, no report, a rate limit —
+        // simply means no insider lines. Silence, never invented
+        // data, and the habit findings are untouched either way.
+        let insiderFlags = [];
+        try {
+          const safety = app.safety || {};
+          const lane = safety.rugcheck || safety; // composite in production, bare lane in tests
+          if (lane && typeof lane.insidersForRow === 'function' && body && body.coinId) {
+            const row = await app.market.getCoin(body.coinId).catch(() => null);
+            const facts = row ? await lane.insidersForRow(row) : null;
+            if (facts) insiderFlags = insiderFlagLines(facts);
+          }
+        } catch { insiderFlags = []; }
+        return send(res, 200, { ...preview, insiderFlags });
       }
       if (p === '/api/trade/open' && req.method === 'POST') {
         const address = gate(req, res); if (!address) return;
