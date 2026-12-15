@@ -320,6 +320,16 @@
      their name tag sits inside the doorway, under the top edge,
      instead of floating above the plate. */
   .exit-spot .tip{bottom:auto;top:14px}
+  /* An exit with no painted door to find — AnOn's office, whose
+     way out is a hidden door in smoked glass — keeps its name
+     tag showing at rest, phones included, or a visitor has no
+     visible way back. */
+  .hotspot.always-tip .tip{display:block;opacity:1;transform:translateX(-50%) translateY(0)}
+  /* The boardroom mirror: the whole glass stays tappable, but
+     the board is seated in front of its lower half, so the
+     hover illumination stops above their heads instead of
+     drawing its rectangle over their faces. */
+  .hotspot.mirror-spot::after{clip-path:inset(0 0 60% 0)}
   .exit-label{
     background:var(--ink);color:var(--paper);
     font-weight:800;font-size:.92rem;letter-spacing:.03em;
@@ -555,7 +565,10 @@
     font-weight:800;font-size:.6rem;letter-spacing:.12em;color:var(--paper);
     background:var(--ink);padding:.18rem .45rem;border-radius:999px;
   }
-  .mag-open .preview-tag{font-weight:900;font-size:.56rem;letter-spacing:.08em;color:#8a4b00}
+  .mag-open .preview-tag{
+    display:block;max-width:100%;text-align:center;
+    font-weight:900;font-size:.52rem;letter-spacing:.03em;line-height:1.3;color:#8a4b00;
+  }
   /* An episode's own preview, inside the Episodes submenu */
   .ep-preview{
     margin-top:1.1rem;background:#fff8e2;
@@ -1980,7 +1993,7 @@
            frame and the glass. It stands with the wall spots,
            before the table in the page, so where its foot meets
            the table's top edge the table keeps the tap. -->
-      <a class="hotspot" href="#office" style="left:30%;top:16.5%;width:28.5%;height:48%" aria-label="AnOn's Office — through the two-way mirror in BoReD WoOrS, the overlook above ThE fLOoR">
+      <a class="hotspot mirror-spot" href="#office" style="left:30%;top:16.5%;width:28.5%;height:48%" aria-label="AnOn's Office — through the two-way mirror in BoReD WoOrS, the overlook above ThE fLOoR">
         <span class="tip">AnOn's Office — through the mirror</span>
       </a>
       <!-- The expansion map on the right wall — the big framed map
@@ -2025,7 +2038,7 @@
            wall panel at the left: the panel spans x ≈5–30%,
            y ≈2–70% of the plate, and this spot takes in the
            door's span of it. It is the office's only spot. -->
-      <a class="hotspot exit-spot" href="#boardroom" style="left:7%;top:5%;width:17%;height:62%" aria-label="Back to BoReD WoOrS — the way out of AnOn's office">
+      <a class="hotspot exit-spot always-tip" href="#boardroom" style="left:7%;top:5%;width:17%;height:62%" aria-label="Back to BoReD WoOrS — the way out of AnOn's office">
         <span class="tip">← Back to BoReD WoOrS</span>
       </a>
     </div>
