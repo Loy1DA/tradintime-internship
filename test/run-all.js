@@ -27,6 +27,7 @@ const suites = [
   require('./diligence.test'),
   require('./speedpack.test'),
   require('./baseline-ui.test'),
+  require('./lanes.test'),
 ];
 
 (async () => {

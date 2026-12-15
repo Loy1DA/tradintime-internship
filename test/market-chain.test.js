@@ -297,8 +297,8 @@ async function run() {
     const payload = await chain.getMarkets();
     h.check('subset chain serves rows', payload.markets.length >= 3);
     h.check('subset chain labels everything coingecko', payload.markets.every((m) => m.source === 'coingecko'));
-    h.eq('subset chain health has its lane plus the history lane',
-      JSON.stringify(Object.keys(chain.health())), JSON.stringify(['coingecko', 'geckoterminal']));
+    h.eq('subset chain health has its lane plus the history lane (and Birdeye, block 8)',
+      JSON.stringify(Object.keys(chain.health())), JSON.stringify(['coingecko', 'geckoterminal', 'birdeye']));
   }
 
   // ---- CoinGecko provider: top-250 universe, provenance, health --------------

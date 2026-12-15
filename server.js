@@ -99,6 +99,7 @@ const { createPlanEngine } = require('./lib/orders');
 const { createAlertEngine } = require('./lib/alerts');
 const { createDiligence } = require('./lib/diligence');
 const { createFearGreed } = require('./lib/feargreed');
+const { createSolanaTrackerLane } = require('./lib/market/solanatracker');
 const { createSeasonGate } = require('./lib/season');
 const { createMirror } = require('./lib/wallet/mirror');
 const { createAccessGate } = require('./lib/access');
@@ -227,6 +228,10 @@ function buildApp({
     goplus: safetyLane.goplus || null,
     mintIndex: safetyLane.mintIndex || null,
     wallet,
+    // Solana Tracker (baseline block 8): env-gated — the lane is
+    // built either way; unconfigured it answers null and the
+    // panel has no tracker section.
+    solanaTracker: createSolanaTrackerLane({ now }),
   });
   // State backups (lib/backups.js): the store already took its boot
   // snapshot inside createStore; this scheduler adds the hourly and
