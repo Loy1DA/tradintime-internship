@@ -82,6 +82,11 @@ function loadDesk({ failFirstTrade = null, verifyAddress = () => ADDR } = {}) {
   const routes = {
     '/api/health': () => ok({ privyAppId: 'test-app-id', providers: ['phantom', 'privy'] }),
     '/api/auth/session': () => ok({ proven: true, address: ADDR }),
+    // The login's creation check: the stub user already holds a
+    // Solana wallet (WITH_SOLANA), so the precheck says so and the
+    // ensure step — whose stub createSolana throws if called — is
+    // skipped, exactly as for a returning user in production.
+    '/api/auth/privy/precheck': () => ok({ hasSolanaWallet: true, address: ADDR, accountExists: true, canCreate: true, message: '', season: null }),
     '/api/auth/verify': () => { state.verifyCalls++; return ok({ address: verifyAddress(state.verifyCalls), expiresAt: '2099-01-01T00:00:00.000Z' }); },
     '/api/account': () => ok({ status: 'intern', attempt: 1, cash: 10000, realized: 0, positions: [] }),
     '/api/markets': () => ok({ markets: [COIN_A] }),

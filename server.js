@@ -100,7 +100,7 @@ const { createAlertEngine } = require('./lib/alerts');
 const { createDiligence } = require('./lib/diligence');
 const { createFearGreed } = require('./lib/feargreed');
 const { createSolanaTrackerLane } = require('./lib/market/solanatracker');
-const { createSeasonGate } = require('./lib/season');
+const { createSeasonGate, PRESEASON_CREATION_MESSAGE } = require('./lib/season');
 const { createMirror } = require('./lib/wallet/mirror');
 const { createAccessGate } = require('./lib/access');
 
@@ -199,14 +199,18 @@ function buildApp({
 } = {}) {
   const proofs = createProofStore({ now });
   const providers = createWalletProviders({ proofStore: proofs, enabled: walletProviders, privy: resolvePrivyConfig(privy), now });
-  const store = createStore({ file: dataFile, now });
-  const market = createMarketData({ kind: marketKind || undefined, now });
   // The pre-season gate (lib/season.js): built here, from the
   // environment, and handed to the desk and the internship — the
   // production path is always gated. Tests that simulate in-season
   // play pass `season: { opensAt: 0 }` explicitly; nothing about the
   // gate is ever silently off.
   const seasonGate = createSeasonGate({ now, ...(season || {}) });
+  // The gate is also the store's creation guard: every account
+  // comes into existence through the store's one create branch, so
+  // wiring the refusal there makes the creation block airtight —
+  // no route, however called, can write a new account pre-season.
+  const store = createStore({ file: dataFile, now, creationGuard: (address) => seasonGate.assertCanCreate(address) });
+  const market = createMarketData({ kind: marketKind || undefined, now });
   const desk = createDesk({ store, market, now, season: seasonGate });
   // The plan-execution engine (lib/orders.js): executing TP/SL,
   // trailing stops, limit orders, DCA schedules. Built here and
@@ -427,8 +431,51 @@ function createServer(app) {
         const body = await readJson(req);
         const provider = app.providers.get(body.provider || 'phantom');
         const r = await provider.finish({ address: body.address, message: body.message, signature: body.signature, accessToken: body.accessToken, previousToken: readCookie(req, COOKIE) });
-        app.store.accountFor(r.address); // first sign-in opens the internship account
-        return send(res, 200, { address: r.address, expiresAt: r.expiresAt }, { 'set-cookie': cookieFor(req, r.token, 24 * 60 * 60) });
+        // First sign-in opens the internship account — when opening
+        // one is allowed. Creation is season-gated (lib/season.js,
+        // Eric's verdict 2026-12-15): pre-season, a NEW account is
+        // refused by the store's creation guard, and the refusal is
+        // swallowed HERE on purpose — the proof stands on its own,
+        // because the Wallet Mirror, the season's one live tool,
+        // reads the proven wallet without an account. The response
+        // says plainly which way it went.
+        let accountPending = false;
+        if (!app.store.getAccount(r.address)) {
+          try { app.store.accountFor(r.address); } catch (e) {
+            if (!e || e.code !== 'PRESEASON') throw e;
+            accountPending = true;
+          }
+        }
+        return send(res, 200, { address: r.address, expiresAt: r.expiresAt, accountPending }, { 'set-cookie': cookieFor(req, r.token, 24 * 60 * 60) });
+      }
+      if (p === '/api/auth/privy/precheck' && req.method === 'POST') {
+        // The email flow's creation check, asked BEFORE any wallet
+        // exists: does this Privy user already hold a Solana wallet,
+        // and may a new account/wallet be created right now? The
+        // client refuses on a "no" without ever calling Privy's
+        // wallet creation — pre-season, creating the wallet IS
+        // starting, and starting is gated. Nothing is created here
+        // and no session is minted; verify remains the only door.
+        const body = await readJson(req);
+        const provider = app.providers.get('privy');
+        if (typeof provider.precheck !== 'function') {
+          throw new AppError('PROVIDER_NOT_CONFIGURED', 'Privy sign-in is not configured.');
+        }
+        const info = await provider.precheck({ accessToken: body.accessToken });
+        const accountExists = info.address ? Boolean(app.store.getAccount(info.address)) : false;
+        // With a wallet on record, creation permission is the
+        // address's own (an operator's existing wallet passes);
+        // without one, the future address is unknowable, so the
+        // answer is the season's alone.
+        const canCreate = info.address ? app.season.canCreate(info.address) : app.season.isOpen();
+        return send(res, 200, {
+          hasSolanaWallet: info.hasSolanaWallet,
+          address: info.address,
+          accountExists,
+          canCreate,
+          message: PRESEASON_CREATION_MESSAGE,
+          season: app.season.describe(info.address || ''),
+        });
       }
       if (p === '/api/auth/session' && req.method === 'GET') {
         const s = app.proofs.session(readCookie(req, COOKIE));
@@ -531,6 +578,12 @@ function createServer(app) {
       // ---- everything below is proof-gated: the address comes from the proof ----
       if (p === '/api/account' && req.method === 'GET') {
         const address = gate(req, res); if (!address) return;
+        // Proven, but no account yet and creation is season-gated:
+        // answer with the pending state — the read itself must not
+        // become the thing that creates the account.
+        if (app.internship.creationPending(address)) {
+          return send(res, 200, app.internship.pendingState(address));
+        }
         await app.desk.observeOwnPositions(address);
         const st = app.internship.state(address);
         // Positions ride marked at current prices (unrealised
@@ -542,9 +595,11 @@ function createServer(app) {
       if (p === '/api/trades/export' && req.method === 'GET') {
         // The player's own ledger, downloadable (baseline block
         // 7). Proof-gated like every account read; the export is
-        // built from the same records the journal shows.
+        // built from the same records the journal shows. A proven
+        // address with no account yet exports an empty ledger —
+        // a read never creates the account it reads.
         const address = gate(req, res); if (!address) return;
-        const account = app.store.accountFor(address);
+        const account = app.store.getAccount(address) || { address, trades: [] };
         const format = String(url.searchParams.get('format') || 'json').toLowerCase();
         if (format === 'csv') {
           const cell = (v) => (v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
@@ -575,8 +630,8 @@ function createServer(app) {
       }
       if (p === '/api/trades' && req.method === 'GET') {
         const address = gate(req, res); if (!address) return;
-        const account = app.store.accountFor(address);
-        return send(res, 200, { trades: account.trades });
+        const account = app.store.getAccount(address);
+        return send(res, 200, { trades: account ? account.trades : [] });
       }
       if (p === '/api/token/diligence' && req.method === 'GET') {
         const address = gate(req, res); if (!address) return;
@@ -628,8 +683,11 @@ function createServer(app) {
       }
       if (p === '/api/orders' && req.method === 'GET') {
         const address = gate(req, res); if (!address) return;
-        const account = app.store.accountFor(address);
-        return send(res, 200, { orders: account.orders, dcaSchedules: account.dcaSchedules });
+        const account = app.store.getAccount(address);
+        return send(res, 200, {
+          orders: account ? account.orders : [],
+          dcaSchedules: account ? account.dcaSchedules : [],
+        });
       }
       if (p === '/api/orders' && req.method === 'POST') {
         // A resting limit buy (baseline block 3). Creation is
@@ -659,12 +717,12 @@ function createServer(app) {
       }
       if (p === '/api/alerts' && req.method === 'GET') {
         const address = gate(req, res); if (!address) return;
-        const account = app.store.accountFor(address);
+        const account = app.store.getAccount(address);
         return send(res, 200, {
-          watchlist: account.watchlist,
-          alerts: account.alerts,
-          feed: account.alertFeed,
-          settings: account.alertSettings,
+          watchlist: account ? account.watchlist : [],
+          alerts: account ? account.alerts : [],
+          feed: account ? account.alertFeed : [],
+          settings: account ? account.alertSettings : { webhookUrl: null, telegramChatId: null },
           // Whether the server can deliver to Telegram at all —
           // the client labels the channel honestly either way.
           telegramConfigured: app.alerts.telegramConfigured(),

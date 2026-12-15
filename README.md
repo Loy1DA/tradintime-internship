@@ -37,7 +37,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 1289 checks, all must pass, no live API key needed
+npm test                    # 1357 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -310,10 +310,10 @@ The desk's working tools, all built on lanes the app already ran:
 ## Tests
 
 ```bash
-npm test                  # 1289 checks, all must pass, NO live API key needed
+npm test                  # 1357 checks, all must pass, NO live API key needed
 ```
 
-Twenty-seven suites (plain Node, zero dependencies, every check
+Twenty-nine suites (plain Node, zero dependencies, every check
 named): `auth` (challenge/verify/session, every failure code, replay and
 expiry, the unconfigured-Privy stub), `trades` (execution and cash math, frozen
 snapshots, append-only records, persistence, the HTTP wiring end to end),
@@ -428,11 +428,17 @@ journal and its CSV/JSON export carrying the same records, the
 Fear & Greed lane's caching and stale honesty), `baseline-ui`
 (the baseline's desk behaviors in a vm: the chart and its markers
 from the ledger, the watchlist and alert surfaces, the launch
-board's lifecycle labels), and `lanes` (the env-gated Solana
+board's lifecycle labels), `lanes` (the env-gated Solana
 Tracker and Birdeye lanes: no key → not configured and never
 called, a class the payload does not carry stays null and is
 never derived, Birdeye candles answering when GeckoTerminal has
-none, health naming each lane's state).
+none, health naming each lane's state), and `preseason-creation`
+(the creation half of the pre-season gate: a fresh sign-in —
+Phantom or Privy — opens no account pre-season, the email flow's
+precheck stops the wallet-creation call before it is made, the
+proof stands and the Wallet Mirror still runs without an account,
+existing accounts and operators walk straight in, and creation
+resumes for everyone at the Cycle 1 instant).
 
 ## Architecture
 
@@ -457,11 +463,15 @@ lib/
                            real signature-level activity stats and
                            ticket-model placement; the habit grade
                            is reported unavailable, never faked
-  season.js                the pre-season gate: trading and fresh
-                           attempts refuse with a human sentence
-                           until Paper Cycle 1 opens (Jan 4, 2027,
-                           00:00 America/New_York); PRESEASON_OPERATORS
-                           exempts Eric's test accounts by address
+  season.js                the pre-season gate: trading, fresh
+                           attempts, and account/wallet creation
+                           refuse with a human sentence until Paper
+                           Cycle 1 opens (Jan 4, 2027, 00:00
+                           America/New_York); the creation refusal is
+                           wired into the store's one create branch,
+                           so no route can mint an account early;
+                           PRESEASON_OPERATORS exempts Eric's test
+                           accounts by address
   access.js                the site access gate: with SITE_ACCESS_CODE
                            set, the whole site runs behind the code
                            pre-launch (closed-store page, one 30-day

@@ -29,6 +29,7 @@ const suites = [
   require('./baseline-ui.test'),
   require('./lanes.test'),
   require('./price-index.test'),
+  require('./preseason-creation.test'),
 ];
 
 (async () => {

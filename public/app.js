@@ -308,9 +308,21 @@ async function privyLogin() {
   if (!email || !code) { alert('Enter your email and the code Privy sent.'); return; }
   const privy = await privySdk();
   await privy.auth.email.loginWithCode(email, code);
-  await privyEnsureSolanaWallet(privy);
   const accessToken = await privy.getAccessToken();
   if (!accessToken) throw new Error('Privy did not return an access token');
+  // The creation check comes BEFORE the wallet ensure (Eric's
+  // verdict, 2026-12-15): pre-season, a brand-new email user has no
+  // Solana wallet yet, and creating one is starting — the server
+  // says whether creation is open, and on a "no" this sign-in stops
+  // right here. No wallet is created and no account is opened; the
+  // season sentence is the whole answer. A returning user (wallet
+  // already on record) skips the ensure and goes straight to
+  // verify, exactly as before.
+  const pre = await api('/api/auth/privy/precheck', { method: 'POST', body: JSON.stringify({ accessToken }) });
+  if (!pre.hasSolanaWallet) {
+    if (!pre.canCreate) throw new Error(pre.message || 'The competition hasn\'t started yet — Paper Cycle 1 opens January 4, 2027.');
+    await privyEnsureSolanaWallet(privy);
+  }
   const r = await api('/api/auth/verify', { method: 'POST', body: JSON.stringify({ provider: 'privy', accessToken }) });
   address = r.address;
   privySessionLive = true; // this page session can re-prove itself (see api())
@@ -320,6 +332,15 @@ async function privyLogin() {
 
 function renderAccount() {
   if (!account) return;
+  if (account.accountPending) {
+    // Proven, but the account itself opens with the season: say so
+    // on the account panel's face, in the server's own sentence.
+    $('account-summary').innerHTML = esc(account.accountNotice || 'Your account opens with Paper Cycle 1 on January 4, 2027.');
+    $('reenroll-btn').classList.add('hidden');
+    $('finalize-btn').classList.add('hidden');
+    $('positions').innerHTML = '<p class="muted">No open positions.</p>';
+    return;
+  }
   $('account-summary').innerHTML =
     `Status: <strong>${esc(account.status)}</strong> · Attempt ${account.attempt} · ` +
     `Cash: <strong>${fmtUsd(account.cash)}</strong> · Realized P&amp;L: <span class="${account.realized >= 0 ? 'pos' : 'neg'}">${fmtUsd(account.realized)}</span> <span class="muted">(displayed, never scored)</span>`;
@@ -1323,6 +1344,14 @@ $('reenroll-btn').addEventListener('click', async () => { await api('/api/intern
 // the stub — the board then goes dark and shows no numbers at
 // all rather than inventing prices. Panel state is its own: a
 // search here never merges into the desk's loaded list.
+//
+// The visual (Eric, later the same day): not the wordmark panel
+// treatment — a menu board, the kind that hangs in a diner: a
+// framed board, menu sections ("The Index", "Specials —
+// Trending", "Featured"), each coin a menu item with its price
+// run out to the right on a dotted leader and the 24h move
+// under it. The renderers below emit the board's rows; the
+// board's skin is .menuboard in index.html.
 const PI_POLL_MS = 60_000;
 const PI_INDEX_SIZE = 12;
 let piRows = [];
@@ -1376,16 +1405,17 @@ function piStatusText() {
 }
 
 function piRowHtml(row, extra) {
-  const sel = row.id === piSelected ? ' class="pi-on"' : '';
+  const sel = row.id === piSelected ? ' pi-on' : '';
   const price = row.viewOnly ? '—' : fmtUsd(row.current_price);
   const tags = [];
   if (row.newLaunch) tags.push(`NEW LAUNCH${row.launchedAt ? ` · ${esc(ageLabel(row.launchedAt))}` : ''}`);
   if (extra) tags.push(extra);
-  return `<tr${sel}><td><button type="button" class="xlinklike" data-pi-coin="${esc(row.id)}">${esc(row.name)} (${esc(String(row.symbol || '').toUpperCase())})</button>` +
-    (tags.length ? ` <span class="muted">${tags.join(' · ')}</span>` : '') +
-    (row.viewOnly ? `<br><span class="muted">${esc(row.viewOnlyReason || 'View only.')}</span>` : '') +
-    `</td><td>${price}</td>` +
-    `<td class="${(row.price_change_percentage_24h || 0) >= 0 ? 'pos' : 'neg'}">${row.viewOnly ? '—' : fmtPct(row.price_change_percentage_24h)}</td></tr>`;
+  return `<div class="mb-item${sel}"><div class="mb-item-main"><button type="button" class="mb-name" data-pi-coin="${esc(row.id)}">${esc(row.name)} (${esc(String(row.symbol || '').toUpperCase())})</button>` +
+    (tags.length ? `<span class="mb-tags">${tags.join(' · ')}</span>` : '') +
+    (row.viewOnly ? `<span class="mb-tags">${esc(row.viewOnlyReason || 'View only.')}</span>` : '') +
+    `</div><span class="mb-dots" aria-hidden="true"></span>` +
+    `<div class="mb-item-nums"><span class="mb-price">${price}</span>` +
+    `<span class="mb-chg ${(row.price_change_percentage_24h || 0) >= 0 ? 'pos' : 'neg'}">${row.viewOnly ? '—' : fmtPct(row.price_change_percentage_24h)}</span></div></div>`;
 }
 
 function piTrendingRowHtml(coin) {
@@ -1394,9 +1424,9 @@ function piTrendingRowHtml(coin) {
   // On the trending board but outside the served list: the board
   // carries its 24h move and no price — the price is never
   // guessed. Picking it runs the search; a resolved row charts.
-  const sel = coin.id === piSelected ? ' class="pi-on"' : '';
-  return `<tr${sel}><td><button type="button" class="xlinklike" data-pi-coin="${esc(coin.id)}">${esc(coin.name)} (${esc(String(coin.symbol || '').toUpperCase())})</button> <span class="muted">trending #${coin.rank} · not in the served list — tap to look it up</span></td>` +
-    `<td>—</td><td class="${(coin.change24h || 0) >= 0 ? 'pos' : 'neg'}">${fmtPct(coin.change24h)}</td></tr>`;
+  const sel = coin.id === piSelected ? ' pi-on' : '';
+  return `<div class="mb-item${sel}"><div class="mb-item-main"><button type="button" class="mb-name" data-pi-coin="${esc(coin.id)}">${esc(coin.name)} (${esc(String(coin.symbol || '').toUpperCase())})</button> <span class="mb-tags">trending #${coin.rank} · not in the served list — tap to look it up</span></div><span class="mb-dots" aria-hidden="true"></span>` +
+    `<div class="mb-item-nums"><span class="mb-price">—</span><span class="mb-chg ${(coin.change24h || 0) >= 0 ? 'pos' : 'neg'}">${fmtPct(coin.change24h)}</span></div></div>`;
 }
 
 function renderPriceIndex() {
@@ -1405,34 +1435,35 @@ function renderPriceIndex() {
   const st = $('pi-status');
   if (st) st.textContent = piStatusText();
   if (piStubbed) {
-    host.innerHTML = '<p class="muted">The board is dark while the lanes are down. Nothing here is priced until a lane answers.</p>';
+    host.innerHTML = '<p class="mb-note">The board is dark while the lanes are down. Nothing here is priced until a lane answers.</p>';
     return;
   }
   const q = piQuery.trim().toLowerCase();
   if (q) {
     const hits = [...piKnown.values()].filter((r) =>
       String(r.name).toLowerCase().includes(q) || String(r.symbol || '').toLowerCase().includes(q) || String(r.id).toLowerCase() === q);
-    host.innerHTML = `<h3>Search — ${hits.length} found</h3>` +
+    host.innerHTML = `<h3 class="mb-sec"><span>Search — ${hits.length} found</span></h3>` +
       (hits.length
-        ? `<table class="ledger"><tr><th>Token</th><th>Price</th><th>24h</th></tr>${hits.map((r) => piRowHtml(r)).join('')}</table>`
-        : '<p class="muted">No tokens match that search yet — the wider index is still being asked.</p>') +
-      '<p class="muted">Tap a token to see its chart below.</p>';
+        ? hits.map((r) => piRowHtml(r)).join('')
+        : '<p class="mb-note">No tokens match that search yet — the wider index is still being asked.</p>') +
+      '<p class="mb-foot">Tap a token to see its chart below.</p>';
   } else {
     const majors = piRows.slice(0, PI_INDEX_SIZE);
     const majorIds = new Set(majors.map((r) => r.id));
     const trending = piTrending.filter((c) => !majorIds.has(c.id));
     host.innerHTML =
-      `<h3>The index — the majors and the served list's head</h3>` +
+      `<h3 class="mb-sec"><span>The Index</span></h3>` +
+      `<p class="mb-sec-note">The majors and the served list's head</p>` +
       (majors.length
-        ? `<table class="ledger"><tr><th>Token</th><th>Price</th><th>24h</th></tr>${majors.map((r) => {
+        ? majors.map((r) => {
             const t = piTrending.find((c) => c.id === r.id);
             return piRowHtml(r, t ? `trending #${t.rank}` : null);
-          }).join('')}</table>`
-        : '<p class="muted">No prices are loaded yet.</p>') +
+          }).join('')
+        : '<p class="mb-note">No prices are loaded yet.</p>') +
       (trending.length
-        ? `<h3>Trending — what the store is watching</h3><table class="ledger"><tr><th>Token</th><th>Price</th><th>24h</th></tr>${trending.map(piTrendingRowHtml).join('')}</table>`
+        ? `<h3 class="mb-sec"><span>Specials — Trending</span></h3><p class="mb-sec-note">What the store is watching</p>${trending.map(piTrendingRowHtml).join('')}`
         : '') +
-      '<p class="muted">Tap a token to see its chart below. Prices refresh while this panel is open.</p>';
+      '<p class="mb-foot">Tap a token to see its chart below. Prices refresh while this panel is open.</p>';
   }
   for (const b of document.querySelectorAll('[data-pi-coin]')) {
     b.addEventListener('click', () => piSelect(b.dataset.piCoin));

@@ -164,6 +164,8 @@ async function run() {
     const ch = await post('/api/auth/challenge', { address: w.address });
     const ver = await post('/api/auth/verify', { address: w.address, message: ch.body.message, signature: w.sign(ch.body.message) });
     const cookie = (ver.res.headers.get('set-cookie') || '').split(';')[0];
+    h.eq('the proof stands but no account is opened pre-season (creation is gated too)',
+      ver.body.accountPending, true);
     const opened = await post('/api/trade/open', { coinId: 'calm', sizeUsd: 100, targetPct: 0.2, stopPct: 0.1 }, cookie);
     h.eq('pre-season open over HTTP is refused (status)', opened.res.status, 403);
     h.eq('pre-season open over HTTP is refused (code)', opened.body.error && opened.body.error.code, 'PRESEASON');
@@ -171,7 +173,9 @@ async function run() {
       /hasn't started yet/.test(opened.body.error.reason) && opened.body.error.reason.includes('January 4, 2027'));
     const acctRes = await fetch(base + '/api/account', { headers: { cookie } });
     const acctBody = await acctRes.json();
-    h.check('the desk still answers in pre-season (showroom)', acctRes.status === 200 && acctBody.cash === 10_000);
+    h.check('the desk still answers in pre-season (showroom)', acctRes.status === 200 && acctBody.accountPending === true);
+    h.check('neither the sign-in nor the read created the account',
+      app.store.getAccount(w.address) === null && acctBody.cash === 0);
     h.check('the account state carries the season for the banner',
       acctBody.season && acctBody.season.preseason === true && acctBody.season.canTrade === false);
     await new Promise((r) => server.close(r));
