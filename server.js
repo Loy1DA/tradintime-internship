@@ -450,6 +450,22 @@ function createServer(app) {
         }
         return send(res, 200, { markets: rows, fetchedAt: new Date().toISOString() });
       }
+      if (p === '/api/markets/candles' && req.method === 'GET') {
+        // The chart's feed (baseline block 2): OHLCV candles for
+        // one token at one timeframe, from the market provider —
+        // real GeckoTerminal candles where the token resolves to a
+        // mint, labeled closes-derived candles where only a
+        // sparkline exists, and an honest empty answer where
+        // neither does. Public, like the markets list: looking was
+        // never gated.
+        const coinId = String(url.searchParams.get('coinId') || '');
+        const tf = String(url.searchParams.get('tf') || '1h');
+        if (!coinId) throw new AppError('BAD_REQUEST', 'coinId is required');
+        const out = typeof app.market.getCandles === 'function'
+          ? await app.market.getCandles(coinId, tf)
+          : null;
+        return send(res, 200, out || { coinId, timeframe: tf, candles: [], source: null, derivedFromCloses: false });
+      }
       if (p === '/api/whats-cooking' && req.method === 'GET') {
         // What's Cooking — the trending board. ONE feed, two
         // surfaces (Eric's amendment, 2026-12-15): ShEfF's window

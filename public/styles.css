@@ -188,3 +188,12 @@
 #trade-modal .flag{color:#b95a00;font-size:.92rem;margin:.2rem 0;font-weight:700}
 #trade-modal .note{color:#0d7a3f;font-size:.92rem;margin:.2rem 0;font-weight:700}
 #trade-modal .row{display:flex;gap:.5rem;margin-top:.4rem;flex-wrap:wrap}
+
+/* Baseline (2026-12-15): sparklines, the token chart, launch profiles */
+.spark { vertical-align: middle; }
+.chart-box { margin: 0.5em 0; }
+.chart-box #td-chart { width: 100%; min-height: 260px; }
+.chip-on { font-weight: 700; text-decoration: underline; }
+.launch-profile { display: block; margin: 0.4em 0; }
+.launch-icon { width: 40px; height: 40px; border-radius: 8px; vertical-align: middle; margin-right: 0.5em; }
+.detail-stats { line-height: 1.7; }

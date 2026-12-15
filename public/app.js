@@ -325,9 +325,9 @@ async function renderWallet() {
   const activity = w.activity || [];
   box.innerHTML =
     `<p>Balance: <strong>${fmtSol(w.balance && w.balance.sol)} SOL</strong> <span class="muted">via ${esc(src.balance || '—')}</span></p>` +
-    (holdings.length ? `<table><tr><th>Token</th><th>Amount</th></tr>${holdings.map((tkn) => `
-      <tr><td>${esc(tkn.symbol ? String(tkn.symbol).toUpperCase() : (tkn.name || 'Unknown token'))}${tkn.symbol && tkn.name ? ` <span class="muted">${esc(tkn.name)}</span>` : ''}</td><td>${fmtAmt(tkn.amount)}</td></tr>`).join('')}</table>
-      <p class="muted">Holdings via ${esc(src.holdings || '—')}.</p>`
+    (holdings.length ? `<table><tr><th>Token</th><th>Amount</th><th>Value</th></tr>${holdings.map((tkn) => `
+      <tr><td>${esc(tkn.symbol ? String(tkn.symbol).toUpperCase() : (tkn.name || 'Unknown token'))}${tkn.symbol && tkn.name ? ` <span class="muted">${esc(tkn.name)}</span>` : ''}</td><td>${fmtAmt(tkn.amount)}</td><td>${tkn.valueUsd != null ? fmtUsd(tkn.valueUsd) : '<span class="muted">no price read</span>'}</td></tr>`).join('')}</table>
+      <p class="muted">Holdings via ${esc(src.holdings || '—')}${w.holdingsValueUsd != null ? ` · token holdings priced at <strong>${fmtUsd(w.holdingsValueUsd)}</strong> across the ${w.holdingsPriced} holding(s) with a known price (SOL balance not included)` : ''}.</p>`
       : '<p class="muted">No token holdings found.</p>') +
     `<h4>Recent activity <span class="muted">(via ${esc(src.activity || '—')}${w.lookback && w.lookback.capped ? ', oldest shown is the 30-day / 300-transaction cap' : ''})</span></h4>` +
     (activity.length ? `<table><tr><th>Signature</th><th>When</th><th>Status</th></tr>${activity.slice(0, 15).map((a) => `
@@ -355,28 +355,259 @@ function ageLabel(launchedAt) {
   return `${Math.floor(hrs / 24)}d old`;
 }
 
+/**
+ * The 7-day sparkline, drawn (§2 #2): both data lanes already send
+ * the hourly points with every row — CoinGecko's natively, the
+ * long tail's filled by GeckoTerminal — and until now they were
+ * only ever detector math. A tiny inline SVG polyline, colored by
+ * the week's direction. Fewer than two points is not a line: the
+ * cell stays empty rather than drawing a fiction.
+ */
+function sparkSvg(prices) {
+  const pts = (Array.isArray(prices) ? prices : []).filter((n) => Number.isFinite(Number(n)) && Number(n) > 0).map(Number);
+  if (pts.length < 2) return '';
+  const w = 96; const hgt = 28; const pad = 2;
+  const min = Math.min(...pts); const max = Math.max(...pts);
+  const span = max - min || 1;
+  const step = (w - pad * 2) / (pts.length - 1);
+  const d = pts.map((p, i) => `${(pad + i * step).toFixed(1)},${(hgt - pad - ((p - min) / span) * (hgt - pad * 2)).toFixed(1)}`).join(' ');
+  const up = pts[pts.length - 1] >= pts[0];
+  return `<svg class="spark" width="${w}" height="${hgt}" viewBox="0 0 ${w} ${hgt}" aria-hidden="true"><polyline points="${d}" fill="none" stroke="${up ? '#2e9e5b' : '#c0392b'}" stroke-width="1.5"/></svg>`;
+}
+
+/** LP lock, from the RugCheck badge the row already carries (§2 #1). */
+function lpLockText(risk) {
+  if (!risk || risk.lpLockedPct == null) return '';
+  return ` · LP ${Number(risk.lpLockedPct).toFixed(0)}% locked`;
+}
+
+/** The launch profile (icon, the project's own words, its links) — §2 #5. */
+function profileHtml(c) {
+  const p = c.profile;
+  if (!p || (!p.icon && !p.description && !(p.links && p.links.length))) return '';
+  return `<div class="launch-profile">${p.icon ? `<img class="launch-icon" src="${esc(p.icon)}" alt="" loading="lazy">` : ''}` +
+    (p.description ? `<p>${esc(p.description)}</p>` : '') +
+    (p.links && p.links.length ? `<p>${p.links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join(' · ')}</p>` : '') +
+    `</div>`;
+}
+
+const LIFECYCLE_LABEL = { new: 'New — on the curve', 'almost-bonded': 'Almost bonded', graduated: 'Graduated' };
+function lifecycleHtml(c) {
+  if (!c.lifecycle) return '';
+  return `<p class="muted">Stage: <strong>${esc(LIFECYCLE_LABEL[c.lifecycle] || c.lifecycle)}</strong>${c.lifecycleBasis ? ` — ${esc(c.lifecycleBasis)}` : ''}</p>`;
+}
+
+/**
+ * The token detail stats block (§2 #3/#4/#7): the fields the rows
+ * already carry — 24h volume, the day's range, ATH/ATL, FDV,
+ * supply, buy/sell counts, Jupiter's organic score — rendered
+ * when present and simply absent when a lane did not carry them.
+ * Nothing is computed here that the payload did not say.
+ */
+function detailStatsHtml(c) {
+  const rows = [];
+  const vol = c.volume24h != null ? c.volume24h : (c.total_volume != null ? c.total_volume : null);
+  if (vol != null) rows.push(`24h volume <strong>${fmtUsd(vol)}</strong>`);
+  if (c.txns24h && (c.txns24h.buys != null || c.txns24h.sells != null)) {
+    rows.push(`24h trades <strong>${c.txns24h.buys != null ? Number(c.txns24h.buys).toLocaleString('en-US') : '—'} buys / ${c.txns24h.sells != null ? Number(c.txns24h.sells).toLocaleString('en-US') : '—'} sells</strong>`);
+  } else if (c.buys24h != null || c.sells24h != null) {
+    rows.push(`24h trades <strong>${c.buys24h != null ? Number(c.buys24h).toLocaleString('en-US') : '—'} buys / ${c.sells24h != null ? Number(c.sells24h).toLocaleString('en-US') : '—'} sells</strong>`);
+  }
+  if (c.high_24h != null || c.low_24h != null) rows.push(`24h range <strong>${fmtUsd(c.low_24h)} – ${fmtUsd(c.high_24h)}</strong>`);
+  if (c.ath != null) rows.push(`All-time high <strong>${fmtUsd(c.ath)}</strong>${c.ath_date ? ` <span class="muted">(${esc(String(c.ath_date).slice(0, 10))})</span>` : ''}`);
+  if (c.atl != null) rows.push(`All-time low <strong>${fmtUsd(c.atl)}</strong>`);
+  if (c.fully_diluted_valuation != null) rows.push(`Fully diluted <strong>${fmtUsd(c.fully_diluted_valuation)}</strong>`);
+  const supply = c.circulating_supply != null ? c.circulating_supply : (c.total_supply != null ? c.total_supply : null);
+  if (supply != null) rows.push(`Supply <strong>${Number(supply).toLocaleString('en-US', { maximumFractionDigits: 0 })}</strong>${c.max_supply != null ? ` of ${Number(c.max_supply).toLocaleString('en-US', { maximumFractionDigits: 0 })} max` : ''}`);
+  if (c.organicScore != null) rows.push(`Jupiter organic score <strong>${Number(c.organicScore).toFixed(0)} / 100</strong>`);
+  if (c.priceChange && (c.priceChange.h1 != null || c.priceChange.h6 != null)) {
+    rows.push(`Moves <strong>1h ${fmtPct(c.priceChange.h1)} · 6h ${fmtPct(c.priceChange.h6)}</strong>`);
+  }
+  if (c.last_updated) rows.push(`<span class="muted">Row updated ${esc(new Date(c.last_updated).toLocaleString())}</span>`);
+  return rows.length ? `<p class="detail-stats">${rows.join(' · ')}</p>` : '';
+}
+
+let chartApi = null;
+let chartSeries = null;
+let chartCoinId = null;
+let chartTf = '1h';
+
+/**
+ * The real chart (baseline block 2): candlesticks from
+ * /api/markets/candles — GeckoTerminal OHLCV where the token
+ * resolves to a mint, labeled closes-derived candles where only a
+ * sparkline exists — with the trader's own buys and sells on this
+ * token plotted from the ledger ("you bought here" is the whole
+ * point). The vendored Lightweight Charts library draws it; if
+ * the library failed to load, the detail says so and the
+ * sparkline still shows. Markers are best-effort: the chart never
+ * waits on the ledger.
+ */
+async function loadChart(coinId, tf) {
+  chartCoinId = coinId;
+  chartTf = tf;
+  const host = $('td-chart');
+  if (!host) return;
+  const note = $('td-chart-note');
+  if (!window.LightweightCharts) {
+    if (note) note.textContent = 'The chart library did not load — the 7-day line above is the history this token carries.';
+    return;
+  }
+  let data;
+  try { data = await api(`/api/markets/candles?coinId=${encodeURIComponent(coinId)}&tf=${encodeURIComponent(tf)}`); }
+  catch { if (note) note.textContent = 'The candle feed could not be read just now.'; return; }
+  if (chartCoinId !== coinId) return; // the trader moved on
+  const candles = (data && data.candles) || [];
+  if (!candles.length) {
+    if (note) note.textContent = 'No candle history for this token yet — some launches are younger than their first candle.';
+    return;
+  }
+  if (!chartApi) {
+    chartApi = window.LightweightCharts.createChart(host, {
+      width: host.clientWidth || 640, height: 260,
+      layout: { background: { color: 'transparent' }, textColor: '#5d4a26' },
+      grid: { vertLines: { color: 'rgba(93,74,38,0.12)' }, horzLines: { color: 'rgba(93,74,38,0.12)' } },
+      timeScale: { timeVisible: true },
+    });
+    chartSeries = chartApi.addCandlestickSeries({ upColor: '#2e9e5b', downColor: '#c0392b', borderVisible: false, wickUpColor: '#2e9e5b', wickDownColor: '#c0392b' });
+  }
+  const seen = new Map();
+  for (const cd of candles) seen.set(Math.floor(cd.t / 1000), { time: Math.floor(cd.t / 1000), open: cd.o, high: cd.h, low: cd.l, close: cd.c });
+  chartSeries.setData([...seen.values()].sort((a, b) => a.time - b.time));
+  chartApi.timeScale().fitContent();
+  if (note) {
+    note.textContent = data.derivedFromCloses
+      ? `Candles derived from the hourly closes this token's history carries (via ${data.source || 'the market lanes'}) — open/high/low are the closes' own extremes, not traded candles.`
+      : `Candles via ${data.source || 'the market lanes'}.`;
+  }
+  // Own trades on this token, from the ledger.
+  try {
+    const trades = (await api('/api/trades')).trades || [];
+    const markers = trades
+      .filter((t) => t.coinId === coinId)
+      .map((t) => ({
+        time: Math.floor(t.ts / 1000),
+        position: t.type === 'open' ? 'belowBar' : 'aboveBar',
+        color: t.type === 'open' ? '#2e9e5b' : '#c0392b',
+        shape: t.type === 'open' ? 'arrowUp' : 'arrowDown',
+        text: t.type === 'open' ? `Bought ${fmtUsd(t.sizeUsd)}` : `Sold ${fmtUsd(t.sizeUsd)}`,
+      }))
+      .sort((a, b) => a.time - b.time);
+    chartSeries.setMarkers(markers);
+  } catch { /* markers are a lens on the chart, never a reason it fails */ }
+}
+
+/**
+ * The due-diligence panel's loader (baseline block 6): one server
+ * read composes the token's whole diligence picture — holder
+ * concentration, the full safety voices, insider networks, LP
+ * lock, dev history — into #td-diligence. Best-effort by design:
+ * a failed read leaves a plain note, never a broken detail page.
+ */
+async function loadDiligence(coinId) {
+  const box = $('td-diligence');
+  if (!box) return;
+  box.innerHTML = '<p class="muted">Reading the diligence panel…</p>';
+  try {
+    const d = await api(`/api/token/diligence?coinId=${encodeURIComponent(coinId)}`);
+    if (detailCoinId !== coinId) return; // the trader moved on
+    box.innerHTML = diligenceHtml(d);
+  } catch {
+    if (detailCoinId === coinId) box.innerHTML = '<p class="muted">The diligence read is unavailable right now.</p>';
+  }
+}
+
+/** The diligence panel itself: facts with their sources, absences named. */
+function diligenceHtml(d) {
+  if (!d) return '';
+  const parts = ['<h4>Due diligence</h4>'];
+  const g = d.goplus;
+  if (g) {
+    const bits = [];
+    if (g.topHolderPct != null) bits.push(`top holder <strong>${g.topHolderPct}%</strong> of supply`);
+    if (g.top10HolderPct != null) bits.push(`top 10 hold <strong>${g.top10HolderPct}%</strong>`);
+    if (g.holderCount != null) bits.push(`<strong>${Number(g.holderCount).toLocaleString('en-US')}</strong> holders`);
+    if (bits.length) parts.push(`<p class="muted">Holders (via GoPlus): ${bits.join(' · ')}.</p>`);
+    if (g.flagsAll && g.flagsAll.length) {
+      parts.push(g.flagsAll.map((f) => `<p class="flag">${esc(f.name)}${f.level ? ` (${esc(f.level)})` : ''}</p>`).join(''));
+    }
+  }
+  if (d.lpLockedPct != null) parts.push(`<p class="muted">Liquidity locked: <strong>${Number(d.lpLockedPct).toFixed(0)}%</strong> (via RugCheck).</p>`);
+  if (d.insiders && d.insiders.networks) {
+    parts.push(insiderFlagLinesClient(d.insiders));
+  }
+  if (d.rugcheckRisks && d.rugcheckRisks.length) {
+    parts.push(`<p class="muted">RugCheck's full risk list:</p>` + d.rugcheckRisks.map((r) => `<p class="flag">${esc(r.name)}${r.level ? ` (${esc(r.level)})` : ''}${r.description ? ` — ${esc(r.description)}` : ''}</p>`).join(''));
+  }
+  const dev = d.dev;
+  if (dev && dev.authority) {
+    if (dev.createdTokens && dev.createdTokens.length) {
+      const others = dev.createdTokens.filter((t) => t.mint !== d.mint).slice(0, 8);
+      parts.push(`<p class="muted">Mint authority <strong>${esc(dev.authority.slice(0, 4))}…${esc(dev.authority.slice(-4))}</strong> has created ${dev.createdTokens.length} token(s) readable on-chain${others.length ? `: ${others.map((t) => esc(t.name || t.symbol || 'unnamed')).join(', ')}` : ''}.</p>`);
+    } else if (dev.createdTokens) {
+      parts.push(`<p class="muted">Mint authority <strong>${esc(dev.authority.slice(0, 4))}…${esc(dev.authority.slice(-4))}</strong> — no other created tokens readable for it.</p>`);
+    } else {
+      parts.push(`<p class="muted">Mint authority <strong>${esc(dev.authority.slice(0, 4))}…${esc(dev.authority.slice(-4))}</strong> — its created-token history is not readable on the configured lanes.</p>`);
+    }
+  } else if (dev && dev.renounced) {
+    parts.push('<p class="muted">Mint authority: renounced — the creator can no longer mint new supply.</p>');
+  }
+  if (d.solanaTracker) {
+    const st = d.solanaTracker;
+    const bits = [];
+    if (st.riskScore != null) bits.push(`risk score <strong>${st.riskScore} / 10</strong>`);
+    if (st.bundlerPct != null) bits.push(`bundlers hold <strong>${Number(st.bundlerPct).toFixed(1)}%</strong>`);
+    if (st.sniperPct != null) bits.push(`snipers <strong>${Number(st.sniperPct).toFixed(1)}%</strong>`);
+    if (st.insiderPct != null) bits.push(`insiders <strong>${Number(st.insiderPct).toFixed(1)}%</strong>`);
+    if (bits.length) parts.push(`<p class="muted">Solana Tracker: ${bits.join(' · ')}.</p>`);
+  }
+  if (parts.length === 1) parts.push('<p class="muted">No diligence reads landed for this token — no verified mint, or the lanes have no report for it.</p>');
+  return parts.join('');
+}
+
+/** The insider line, client-side twin of the server's wording law. */
+function insiderFlagLinesClient(facts) {
+  const netWord = facts.networks === 1 ? 'network' : 'networks';
+  const walletPart = facts.wallets != null ? ` (${Number(facts.wallets).toLocaleString('en-US')} linked wallets)` : '';
+  const heldPart = facts.stillHeldPct != null ? ` still hold ${Number(facts.stillHeldPct).toFixed(2)}% of supply` : ' detected on this token';
+  return `<p class="flag">RugCheck insider check: ${facts.networks} insider ${netWord}${walletPart}${heldPart}.</p>`;
+}
+
 function showTokenDetail(coinId) {
   const c = markets.find((m) => m.id === coinId) || launchRows.find((m) => m.id === coinId);
   if (!c) return;
   detailCoinId = coinId;
+  const spark = c.sparkline_in_7d && Array.isArray(c.sparkline_in_7d.price) ? c.sparkline_in_7d.price : [];
   $('td-body').innerHTML =
     `<h4>${esc(c.name)} (${esc(String(c.symbol || '').toUpperCase())})</h4>` +
+    profileHtml(c) +
     (c.viewOnly
       ? `<p class="flag">${esc(c.viewOnlyReason || 'This token cannot be traded yet.')}</p>`
       : `<p>Price: <strong>${fmtUsd(c.current_price)}</strong> · 24h: <span class="${(c.price_change_percentage_24h || 0) >= 0 ? 'pos' : 'neg'}">${fmtPct(c.price_change_percentage_24h)}</span></p>` +
+        (spark.length >= 2 ? `<p>${sparkSvg(spark)} <span class="muted">7 days, hourly${c.sparklineSource ? ` · history via ${esc(c.sparklineSource)}` : ''}</span></p>` : '') +
+        `<div class="chart-box"><div class="row">${['15m', '1h', '4h', '1d'].map((tf) => `<button type="button" data-tf="${tf}" class="${tf === chartTf ? 'chip-on' : ''}">${tf}</button>`).join(' ')}</div><div id="td-chart"></div><p class="muted" id="td-chart-note"></p></div>` +
+        detailStatsHtml(c) +
+        lifecycleHtml(c) +
         (c.newLaunch ? `<p class="flag">NEW LAUNCH${c.launchedAt ? ` — ${esc(ageLabel(c.launchedAt))}` : ''}. Fresh tokens are the wildest water in the market: size like it.</p>` : '') +
         `<p class="muted">Priced via ${esc(c.source || '—')}${c.liquidity != null ? ` · liquidity ${fmtUsd(c.liquidity)}` : ''}${c.market_cap != null ? ` · market cap ${fmtUsd(c.market_cap)}` : ''}</p>` +
-        (c.risk ? `<p class="${RISK_CLASS[c.risk.band] || 'muted'}">${esc(riskBadgeText(c.risk))}</p>` : '') +
+        (c.risk ? `<p class="${RISK_CLASS[c.risk.band] || 'muted'}">${esc(riskBadgeText(c.risk))}${esc(lpLockText(c.risk))}</p>` : '') +
         (c.security ? `<p class="muted">${esc(goplusSummaryText(c.security))}</p>` : '') +
         (c.thinLiquidity ? `<p class="flag">Thin liquidity — about ${fmtUsd(c.liquidity)} pooled. Quotes this thin can jump or slip between open and close.</p>` : '') +
+        `<div id="td-diligence"></div>` +
         `<p><button data-buy="${esc(c.id)}">Buy</button></p>`);
   $('markets-wrap').classList.add('hidden');
   $('token-detail').classList.remove('hidden');
   for (const b of document.querySelectorAll('[data-buy]')) b.addEventListener('click', () => openTradeBox(b.dataset.buy));
+  for (const b of document.querySelectorAll('[data-tf]')) b.addEventListener('click', () => { chartTf = b.dataset.tf; showTokenDetail(coinId); });
+  if (!c.viewOnly) {
+    loadChart(coinId, chartTf);
+    loadDiligence(coinId);
+  }
 }
 
 function backToMarkets() {
   detailCoinId = null;
+  chartCoinId = null; // an in-flight candle read for the old token must not draw into the next view
   $('token-detail').classList.add('hidden');
   $('markets-wrap').classList.remove('hidden');
 }
@@ -430,8 +661,9 @@ function renderMarkets() {
     ? `${shown.length} new launches on the wire`
     : `${shown.length} of ${markets.length} tokens loaded` +
       (page.length < shown.length ? ` — showing the first ${page.length}; search finds any token` : '');
-  $('markets').innerHTML = page.length ? `<table><tr><th>Token</th><th>Price</th><th>24h</th><th>Source</th><th>Risk</th><th></th></tr>${page.map((c) => `
+  $('markets').innerHTML = page.length ? `<table><tr><th>Token</th><th>Price</th><th>7d</th><th>24h</th><th>Source</th><th>Risk</th><th></th></tr>${page.map((c) => `
     <tr><td><button class="xlinklike" data-detail="${esc(c.id)}">${esc(c.name)} (${esc(String(c.symbol || '').toUpperCase())})</button>${c.newLaunch ? ` <span class="flag">NEW LAUNCH${c.launchedAt ? ` · ${esc(ageLabel(c.launchedAt))}` : ''}</span>` : ''}</td><td>${c.viewOnly ? '—' : fmtUsd(c.current_price)}</td>
+    <td>${c.viewOnly ? '' : sparkSvg(c.sparkline_in_7d && c.sparkline_in_7d.price)}</td>
     <td class="${(c.price_change_percentage_24h || 0) >= 0 ? 'pos' : 'neg'}">${fmtPct(c.price_change_percentage_24h)}</td>
     <td class="muted">${esc(c.source || '—')}</td>
     <td>${c.risk ? `<span class="${RISK_CLASS[c.risk.band] || 'muted'}">${esc(riskBadgeText(c.risk))}</span>` : '<span class="muted">—</span>'}${c.security ? `<br><span class="muted">${esc(goplusSummaryText(c.security))}</span>` : ''}</td>
@@ -464,7 +696,7 @@ function openTradeBox(coinId) {
   const risk = tradeCoin.risk;
   const sec = tradeCoin.security || null;
   $('tm-risk').innerHTML = (risk
-    ? `<p class="${RISK_CLASS[risk.band] || 'muted'}">${esc(riskBadgeText(risk))}${risk.fetchedAt ? ` <span class="muted">· checked ${esc(new Date(risk.fetchedAt).toLocaleString())}</span>` : ''}</p>` +
+    ? `<p class="${RISK_CLASS[risk.band] || 'muted'}">${esc(riskBadgeText(risk))}${esc(lpLockText(risk))}${risk.fetchedAt ? ` <span class="muted">· checked ${esc(new Date(risk.fetchedAt).toLocaleString())}</span>` : ''}</p>` +
       (risk.flags && risk.flags.length
         ? risk.flags.map((f) => `<p class="flag">${esc(f.name)}${f.level ? ` (${esc(f.level)})` : ''}</p>`).join('')
         : '<p class="muted">No risk flags in the report.</p>')

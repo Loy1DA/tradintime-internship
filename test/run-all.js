@@ -21,6 +21,7 @@ const suites = [
   require('./restructure-ui.test'),
   require('./static.test'),
   require('./access-gate.test'),
+  require('./surface.test'),
 ];
 
 (async () => {
