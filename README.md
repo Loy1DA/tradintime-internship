@@ -37,7 +37,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 684 checks, all must pass, no live API key needed
+npm test                    # 687 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -226,7 +226,7 @@ endpoint works keyless.
 ## Tests
 
 ```bash
-npm test                  # 684 checks, all must pass, NO live API key needed
+npm test                  # 687 checks, all must pass, NO live API key needed
 ```
 
 Thirteen suites (plain Node, zero dependencies, every check
