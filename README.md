@@ -105,9 +105,9 @@ this repo was built inside the 1–15 Dec window:
 - The INtuRnShIP desk, server-side state, and the five-input grade
   engine with its live notebook (early Dec)
 - Privy embedded-wallet email sign-in beside the Phantom proof (Dec 7)
-- The four-lane price chain — Jupiter / Pyth / DexScreener / CoinGecko —
-  with per-row source labels and identity gating against same-ticker
-  namesakes (Dec 13)
+- The price chain — Jupiter / DexScreener / CoinGecko, with Pyth built
+  then parked — with per-row source labels and identity gating against
+  same-ticker namesakes (Dec 13)
 - The Helius wallet lane: proof-gated on-chain balance, holdings, and
   activity (Dec 13)
 - The RugCheck badge lane: per-mint risk bands on the market rows and in
@@ -116,9 +116,9 @@ this repo was built inside the 1–15 Dec window:
   in production), the GeckoTerminal history lane for long-tail
   sparklines, and GoPlus as a second safety voice beside RugCheck
   (Dec 14)
-- A compressed-clock rehearsal of the full internship: scripted
-  players run through the grade engine — the disciplined intern
-  passing at 100, the FOMO intern failing on one zero input (Dec 13)
+- The grade suite's scripted players run through the grade engine —
+  the disciplined player scoring 100 and passing, the FOMO player
+  scoring 80 and failing on one zero input (Dec 13)
 - Deployment to Render and live verification of every lane (Dec 13)
 
 ### Screenshots
@@ -136,7 +136,7 @@ Captures from the live app, per
 Governing documents:
 
 - `paper-bot-scoping-brief-2026-12-02.md` (adopted 2026-12-03) — web app
-  first, server-side state, Privy embedded wallets, the dry-run proof bar.
+  first, server-side state, Privy embedded wallets.
 - `trader-judging-spec-DRAFT-2026-12-04.md` (ADOPTED 2026-12-07) — the five
   inputs, the sensors under each, risk-per-trade banding, plan fidelity
   scored under Input 5, the 10+ open minimum.
@@ -373,9 +373,8 @@ which are a pass *gate* (the objective floor), not a score.
    grade reads the best of the first three complete windows.
 2. **Detector point values** are a v1 calibration (each input starts at 20
    and loses its findings' points, floored at 0; patterns deduct once per
-   window). The spec names calibration as a standing job — the Dec 21–27
-   dry run, where scripted players' planted habits must be caught *and
-   only those habits*, is where these numbers get tuned.
+   window). The spec names calibration as a standing job; the
+   scripted-player suite is where these numbers are tuned.
 3. **A stop first observed crossed at the exit price itself** is the
    trader honoring the stop, not blowing through it; blown-through counts
    only breaches observed at an earlier pricing. A gap far past the stop
@@ -446,10 +445,10 @@ desk is next in front of him, and any fix would be confined to
 - **Privy live click-test** — the provider is wired and mock-tested
   (see the Privy section); Eric click-tests the real email flow once,
   and sets `PRIVY_APP_SECRET` when the desk is deployed.
-- **Detector calibration against the Dec 13 rehearsal results** — the
-  scripted players' planted-habit outcomes are the calibration input
-  for the point values in decision 2. The grade engine and routing
-  they exercise are built and tested here.
+- **Detector calibration against the grade suite's scripted-player
+  results** — the scripted players' planted-habit outcomes are the
+  calibration input for the point values in decision 2. The grade
+  engine and routing they exercise are built and tested here.
 - **The 14-day volatility fetch decision** — deferred to the dry run by
   the adopted spec (only if quiet-week distortion shows up).
 - **League furniture** — the 28-day cycle clock (00:00 America/New_York,
