@@ -16,6 +16,7 @@ const suites = [
   require('./trade-modal.test'),
   require('./stations.test'),
   require('./backups.test'),
+  require('./admin-repair.test'),
   require('./static.test'),
 ];
 

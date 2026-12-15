@@ -28,9 +28,11 @@
  *                               Without it, Privy sign-in fails closed.
  *       INTERNSHIP_DATA_FILE  → state file path (default ./data/state.json)
  *       BACKUP_TOKEN          → bearer secret for the off-service
- *                               backup pull (GET /api/admin/state-export).
+ *                               backup pull (GET /api/admin/state-export)
+ *                               and the one operator repair route
+ *                               (POST /api/admin/repair-duplicate-close).
  *                               Eric sets it in Render; never in code,
- *                               never in chat. UNSET = the route does
+ *                               never in chat. UNSET = the routes do
  *                               not exist (404 like any unknown route).
  *       BACKUP_SNAPSHOTS=off  → disables the in-app rotating state
  *                               snapshots (see lib/backups.js)
@@ -72,7 +74,7 @@ const { createRugCheckLane } = require('./lib/safety/rugcheck');
 const { createGoPlusLane } = require('./lib/safety/goplus');
 const { createJupiterLane } = require('./lib/market/jupiter');
 const { createStore } = require('./lib/store');
-const { createBackupScheduler } = require('./lib/backups');
+const { createBackupScheduler, snapshotBeforeMigration } = require('./lib/backups');
 const { createMarketData } = require('./lib/marketdata');
 const { createDesk } = require('./lib/desk');
 const { createInternship } = require('./lib/internship');
@@ -230,6 +232,22 @@ function createServer(app) {
     try { return app.proofs.check(readCookie(req, COOKIE)); }
     catch (err) { fail(res, err); return null; }
   };
+  // The admin gate shared by the state-export and repair routes:
+  // the BACKUP_TOKEN bearer secret, compared in constant time and
+  // never logged. Returns 404 when the token is unset (the routes
+  // do not exist), 401 on a mismatch, 0 when the caller holds it.
+  const adminGate = (req) => {
+    const token = process.env.BACKUP_TOKEN || '';
+    if (!token) return 404;
+    const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '')
+      || String(req.headers['x-backup-token'] || '');
+    const a = Buffer.from(given);
+    const b = Buffer.from(token);
+    return (a.length === b.length && crypto.timingSafeEqual(a, b)) ? 0 : 401;
+  };
+  const adminDenied = (res, status) => (status === 404
+    ? send(res, 404, { error: { code: 'NOT_FOUND', reason: 'no such route' } })
+    : send(res, 401, { error: { code: 'NOT_PROVEN', reason: 'bad backup token' } }));
 
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host}`);
@@ -255,15 +273,8 @@ function createServer(app) {
         // and is never logged. The disk file is the persisted truth
         // (the store writes through after every mutation), so the
         // export reads it fresh rather than trusting memory.
-        const token = process.env.BACKUP_TOKEN || '';
-        if (!token) return send(res, 404, { error: { code: 'NOT_FOUND', reason: 'no such route' } });
-        const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '')
-          || String(req.headers['x-backup-token'] || '');
-        const a = Buffer.from(given);
-        const b = Buffer.from(token);
-        if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-          return send(res, 401, { error: { code: 'NOT_PROVEN', reason: 'bad backup token' } });
-        }
+        const denied = adminGate(req);
+        if (denied) return adminDenied(res, denied);
         let state = { accounts: {} };
         if (app.dataFile && fs.existsSync(app.dataFile)) {
           state = JSON.parse(fs.readFileSync(app.dataFile, 'utf8'));
@@ -274,6 +285,73 @@ function createServer(app) {
           'content-disposition': 'attachment; filename="state-export.json"',
         });
         return res.end(JSON.stringify(state));
+      }
+      if (p === '/api/admin/repair-duplicate-close' && req.method === 'POST') {
+        // OPERATOR REPAIR — one incident class only: the double-sell
+        // race that 621e559 closed. Before the per-account serializer
+        // landed, two closes of the same position could both pass the
+        // open-check across the pricing awaits and both credit, so a
+        // player's cash holds a phantom second credit and the log a
+        // phantom second close (Eric's live attempt, 2026-12-15: one
+        // BNB position, two identical full closes, cash $17,500 on a
+        // $10,000 start). The trade log is append-only for every
+        // player-facing path and stays that way — this route is the
+        // single, token-gated exception, and it is deliberately too
+        // narrow to do anything else:
+        //   - same BACKUP_TOKEN gate as the export (unset = no route);
+        //   - the named record must be a full close whose immediately
+        //     preceding record is a full close of the same attempt,
+        //     coin, quantity and price (the duplicate signature), with
+        //     no position for that coin still open;
+        //   - reversing the credit must land EXACTLY on the caller's
+        //     expectedCash, asserted before anything moves;
+        //   - a premigration snapshot of the state file is taken
+        //     before the mutation (lib/backups.js' own rule), and the
+        //     off-service pre-correction pull preserves the evidence;
+        //   - once repaired, the signature no longer holds, so the
+        //     same call can never run twice.
+        const denied = adminGate(req);
+        if (denied) return adminDenied(res, denied);
+        const body = await readJson(req);
+        const address = String(body.address || '');
+        const tradeId = String(body.tradeId || '');
+        const expectedCash = Number(body.expectedCash);
+        if (!address || !tradeId || !Number.isFinite(expectedCash)) {
+          throw new AppError('BAD_REQUEST', 'address, tradeId and expectedCash are required');
+        }
+        const acct = app.store.getAccount(address);
+        if (!acct) throw new AppError('NOT_FOUND', 'no such account');
+        const idx = acct.trades.findIndex((t) => t.id === tradeId);
+        if (idx < 0) throw new AppError('NOT_FOUND', 'no such trade record');
+        const trade = acct.trades[idx];
+        const prev = acct.trades[idx - 1];
+        const roundCent = (n) => Math.round(n * 100) / 100;
+        const duplicate = Boolean(prev)
+          && trade.type === 'close' && prev.type === 'close'
+          && trade.fullExit === true && prev.fullExit === true
+          && trade.attempt === prev.attempt
+          && trade.coinId === prev.coinId
+          && trade.qty === prev.qty
+          && trade.price === prev.price
+          && !acct.positions.some((pos) => pos.coinId === trade.coinId);
+        if (!duplicate) {
+          throw new AppError('POSITION_CHANGED', 'that record is not a duplicate close of the record before it — refusing to repair');
+        }
+        const proceeds = roundCent(trade.qty * trade.price);
+        const cashBefore = acct.cash;
+        const cashAfter = roundCent(cashBefore - proceeds);
+        if (Math.abs(cashAfter - expectedCash) > 0.005) {
+          throw new AppError('POSITION_CHANGED', `reversing that credit leaves $${cashAfter.toFixed(2)}, not the expected $${expectedCash.toFixed(2)} — refusing to repair`);
+        }
+        if (app.dataFile) snapshotBeforeMigration({ file: app.dataFile });
+        acct.trades.splice(idx, 1);
+        acct.cash = cashAfter;
+        app.store.saveAccount();
+        return send(res, 200, {
+          address, removedTradeId: tradeId, reversedProceeds: proceeds,
+          cashBefore, cashAfter: acct.cash, realized: acct.realized,
+          tradesRemaining: acct.trades.length, positionsOpen: acct.positions.length,
+        });
       }
       if (p === '/api/auth/challenge' && req.method === 'POST') {
         const body = await readJson(req);

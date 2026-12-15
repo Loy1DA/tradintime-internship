@@ -37,7 +37,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 761 checks, all must pass, no live API key needed
+npm test                    # 785 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -232,10 +232,10 @@ endpoint works keyless.
 ## Tests
 
 ```bash
-npm test                  # 761 checks, all must pass, NO live API key needed
+npm test                  # 785 checks, all must pass, NO live API key needed
 ```
 
-Sixteen suites (plain Node, zero dependencies, every check
+Seventeen suites (plain Node, zero dependencies, every check
 named): `auth` (challenge/verify/session, every failure code, replay and
 expiry, the unconfigured-Privy stub), `trades` (execution and cash math, frozen
 snapshots, append-only records, persistence, the HTTP wiring end to end),
@@ -296,7 +296,13 @@ panel, and standing, finalize, grade reveal and re-sit live only in
 RemBo's Console — no surface in two places), `backups` (state
 snapshots: atomic copies of valid state only, bounded rotation per
 kind, the hourly/daily scheduler, a corrupt file still refusing to
-boot, and the token-gated state-export route), and `static` (static
+boot, and the token-gated state-export route), `admin-repair` (the
+operator repair route: absent without BACKUP_TOKEN and gated with it,
+repairs exactly the duplicate-close signature onto the caller's
+expected cash figure, refuses everything else without touching state,
+snapshots before it mutates, and can never run twice — the route that
+voided the one phantom record the pre-fix double-sell race left in
+Eric's live attempt), and `static` (static
 file serving: the store's .webp plates go out as image/webp, checked
 against the content-type the real server actually sends).
 
@@ -323,9 +329,11 @@ lib/
                            → QuickNode → Alchemy → Solana public RPC,
                            per-lane health, every lane env-gated
   store.js                 server-side state. Accounts, cash, positions —
-                           and the append-only trade log. There is no
-                           function anywhere that edits or deletes a trade
-                           record. JSON file, atomic write-through
+                           and the append-only trade log. No player-facing
+                           function edits or deletes a trade record; the
+                           single exception is the token-gated operator
+                           repair route in server.js. JSON file, atomic
+                           write-through
   marketdata.js            the provider layer: the price chain
                            (Jupiter → DexScreener → CoinGecko,
                            first healthy answer wins, per-row source
