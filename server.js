@@ -97,6 +97,7 @@ const { createDesk } = require('./lib/desk');
 const { createInternship } = require('./lib/internship');
 const { createPlanEngine } = require('./lib/orders');
 const { createAlertEngine } = require('./lib/alerts');
+const { createDiligence } = require('./lib/diligence');
 const { createSeasonGate } = require('./lib/season');
 const { createMirror } = require('./lib/wallet/mirror');
 const { createAccessGate } = require('./lib/access');
@@ -173,6 +174,7 @@ function createSafetyLanes({ now = () => Date.now(), fetchImpl } = {}) {
   return {
     rugcheck,
     goplus,
+    mintIndex,
     async annotate(rows) {
       try { await rugcheck.annotate(rows); } catch { /* badges are decoration */ }
       try { await goplus.annotate(rows); } catch { /* signals are decoration */ }
@@ -215,12 +217,21 @@ function buildApp({
   // same production interval as the plan engine.
   const alerts = createAlertEngine({ store, market, wallet, now });
   const safetyLane = safety || createSafetyLanes({ now });
+  // The token due-diligence panel (lib/diligence.js): composes
+  // the safety lanes + the wallet lane's dev-history reads.
+  const diligence = createDiligence({
+    market,
+    rugcheck: safetyLane.rugcheck || null,
+    goplus: safetyLane.goplus || null,
+    mintIndex: safetyLane.mintIndex || null,
+    wallet,
+  });
   // State backups (lib/backups.js): the store already took its boot
   // snapshot inside createStore; this scheduler adds the hourly and
   // daily rotations. It is only STARTED by the main entrypoint —
   // tests build apps freely without arming timers.
   const backups = dataFile ? createBackupScheduler({ file: dataFile, now }) : null;
-  return { proofs, providers, store, market, desk, internship, wallet, mirror, season: seasonGate, safety: safetyLane, orders, alerts, dataFile, backups };
+  return { proofs, providers, store, market, desk, internship, wallet, mirror, season: seasonGate, safety: safetyLane, orders, alerts, diligence, dataFile, backups };
 }
 
 function readCookie(req, name) {
@@ -519,6 +530,12 @@ function createServer(app) {
         const address = gate(req, res); if (!address) return;
         const account = app.store.accountFor(address);
         return send(res, 200, { trades: account.trades });
+      }
+      if (p === '/api/token/diligence' && req.method === 'GET') {
+        const address = gate(req, res); if (!address) return;
+        const coinId = String(url.searchParams.get('coinId') || '');
+        if (!coinId) throw new AppError('BAD_REQUEST', 'A coin id is required.');
+        return send(res, 200, await app.diligence.read(coinId));
       }
       if (p === '/api/wallet/mirror' && req.method === 'GET') {
         // The Wallet Mirror — the placement read (RemBo's engine,

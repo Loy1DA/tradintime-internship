@@ -24,6 +24,7 @@ const suites = [
   require('./surface.test'),
   require('./orders.test'),
   require('./alerts.test'),
+  require('./diligence.test'),
 ];
 
 (async () => {
