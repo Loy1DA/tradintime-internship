@@ -17,6 +17,8 @@ const suites = [
   require('./stations.test'),
   require('./backups.test'),
   require('./admin-repair.test'),
+  require('./restructure.test'),
+  require('./restructure-ui.test'),
   require('./static.test'),
 ];
 

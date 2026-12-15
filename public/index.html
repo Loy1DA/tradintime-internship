@@ -887,14 +887,15 @@
           <span class="tip">What's Cooking</span>
         </button>
         <!-- The HeLp WaNtEd sign taped in the left storefront
-             window — the interview's exterior door: it opens the
-             same INtUrNvIeW panel as the interview table on
-             ThE fLOoR (the panel itself already names this sign:
-             "The sign in the window says HeLp WaNtEd"). Its
+             window — the APPLICATION door (restructure, 2026-12-15):
+             it opens the Apply panel (the three-beat orientation),
+             never the desk itself. Sign-in and trading exist only
+             at the INtUrNvIeW table on ThE fLOoR; the Apply panel's
+             one button takes the applicant straight there. Its
              position lives in the .help-spot-out class above, in
              plate coordinates at every size. -->
-        <button type="button" class="hotspot help-spot-out" data-open-tab="interview" aria-label="HeLp WaNtEd — the sign in the storefront window; opens the INtUrNvIeW, where you apply for the internship">
-          <span class="tip">HeLp WaNtEd — INtUrNvIeW</span>
+        <button type="button" class="hotspot help-spot-out" data-open-tab="apply" aria-label="HeLp WaNtEd — the sign in the storefront window; opens the application for the internship">
+          <span class="tip">HeLp WaNtEd — Apply</span>
         </button>
         <a class="door" href="#lobby" id="doorIn" aria-label="Step inside MeMeMaRt — go to ThE fLOoR">
           <span class="tip">Step inside →</span>
@@ -1123,12 +1124,63 @@
 
         <section class="tabpage" data-tabpage="brand" hidden>
           <h2><span class="wordmark">MeMe<span class="ma">Ma</span>Rt</span></h2>
-          <p class="kick">The big sign at ThE PuMpS · the name, explained</p>
-          <p>Start with the name — it spells out the whole idea: <strong>MeMeMaRt</strong> is <strong>M</strong>aking <strong>E</strong>very <strong>M</strong>eme <strong>E</strong>ternally <strong>M</strong>arketable <strong>A</strong>s <strong>R</strong>eal <strong>T</strong>reasures.</p>
-          <p>The letters burn neon orange — all but one pair. The <strong>Ma</strong> in the middle burns neon green, set apart by color alone, because Ma is Market Analysis — the discipline the whole league runs on. Wherever the wordmark appears, on this sign and on every sign after it, the Ma stays green.</p>
-          <p>TradINTime presents MeMeMaRt — in the founder's words, <strong>"an animated series that introduces a professional trading league."</strong> The series and the league run out of the same store: the story is the show, and the league is played right here, in this building.</p>
-          <div class="season-bar"><span class="season-label">Right now</span><span class="season-chip current"><span class="dot"></span><span data-season-label>Season 1</span> · <span data-season-status>Pre-season</span></span></div>
-          <p>That's what this place is — and the front door is right below the sign. Step inside and you're on ThE fLOoR.</p>
+          <p class="kick">ThE PuMpS · ThE bOtTuM</p>
+          <p>This used to be just a gas station. Now the pumps are the least interesting thing here.</p>
+          <p>MeMeMaRt is a trading league disguised as a convenience store, on an island called ThE bOtTuM. The animated series follows the crew who run it. The league isn't fiction — it's played live, in these rooms, by interns trading paper money against real markets.</p>
+          <p>Nobody here grades your profit. The league grades your habits — your size, your entry, your exit, and your discipline when the trade turns against you. That's the whole game: anyone can get lucky once. Nobody fakes good habits for a season.</p>
+          <p>Pass the internship and you climb, rung by rung, toward a store of your own. Fail, and you don't get fired. You get sent back to school — and you sit the test again.</p>
+          <div class="season-bar"><span class="season-label">Right now</span><span class="season-chip current"><span class="dot"></span><span data-season-label>Season 1</span> · <span data-season-status>Pre-season</span> — the doors are about to open.</span></div>
+          <p>Come in through the front door below. If you're here to work, the HeLp WaNtEd sign is where it starts.</p>
+        </section>
+
+        <!-- The Apply panel — the HeLp WaNtEd sign's one job
+             (restructure, 2026-12-15). A three-beat orientation,
+             FieldYours-style: each beat shows the REAL surface it
+             describes, view-only, before the applicant ever has to
+             use it — see it before you do it. The previews below
+             are static sample renders in the desk's own styling;
+             they hold no live data and take no input. One action:
+             the button at the foot, straight to the INtUrNvIeW
+             table with the desk open. Nothing here signs anyone in
+             and nothing here trades — the desk lives at the table,
+             and only at the table. -->
+        <section class="tabpage" data-tabpage="apply" hidden>
+          <h2>HeLp WaNtEd — Apply</h2>
+          <p class="kick">The sign in the storefront window · how applying works</p>
+          <p>The store is hiring interns. Applying takes one trip to the INtUrNvIeW table — but first, the job, in three beats. Each beat shows the actual surface you'll use, so nothing at the table is a surprise.</p>
+
+          <h3>Beat 1 — The job</h3>
+          <p>You're an intern. You get <strong>$10,000 in paper money</strong> and live Solana markets, and you trade at the INtUrNvIeW table on ThE fLOoR. This is the desk — your cash, the markets, your positions:</p>
+          <div class="preview" aria-hidden="true">
+            <p class="pv-line">Status: <strong>intern</strong> · Attempt 1 · Cash: <strong>$10,000.00</strong> · Realized P&amp;L: $0.00</p>
+            <table class="pv-table"><tr><th>Token</th><th>Price</th><th>24h</th></tr>
+              <tr><td>Solana (SOL)</td><td>$142.18</td><td class="pos">+2.4%</td></tr>
+              <tr><td>Bitcoin (BTC)</td><td>$97,410.00</td><td class="neg">−1.1%</td></tr>
+              <tr><td>dogwifhat (WIF)</td><td>$1.84</td><td class="pos">+6.9%</td></tr>
+            </table>
+            <p class="pv-note">Preview — the live desk is at the table.</p>
+          </div>
+
+          <h3>Beat 2 — The trade</h3>
+          <p>Every position opens with a <strong>plan</strong>: a target and a stop, set <em>before</em> you enter. No plan, no trade. This is a filled ticket:</p>
+          <div class="preview" aria-hidden="true">
+            <p class="pv-line"><strong>Buy Solana @ $142.18</strong></p>
+            <p class="pv-line">Size (paper $): 500 · Target: +20% · Stop: −10%</p>
+            <p class="pv-note">Target and stop are set before entry — that's the plan your grade reads.</p>
+          </div>
+
+          <h3>Beat 3 — The grade</h3>
+          <p>When the trading is done, you finalize at <strong>RemBo's Console</strong> in MoMs BaCemINt, and RemBo grades the attempt — on habits, not profit: five inputs, 20 points each, pass at 60 with no input at zero. Pass and you climb. Fail and you're routed to TrAdAhOLiCs AnOnNoMuS — taught, then retested. A grade card looks like this:</p>
+          <div class="preview" aria-hidden="true">
+            <p class="pv-line"><strong>End grade — PASS → WuRkFoRsE</strong> · Total: <strong>74 / 100</strong></p>
+            <p class="pv-line">Sizing vs. plan 16 · FOMO entries 14 · Panic exits 15 · Revenge trading 17 · Profit-taking 12</p>
+            <p class="pv-note">Preview — your card is revealed at the console, and only there.</p>
+          </div>
+
+          <h3>The Wallet Mirror — your placement read</h3>
+          <p>Part of applying is the placement read: RemBo's Mirror reads the wallet you sign in with — its real activity on the chain — and places you in the founding cohort. Every wallet that takes the read is placed; nobody is turned away for a rough history. The read runs at the table, on the wallet you sign in with — it's the one tool that works before the season starts.</p>
+          <p><button type="button" class="apply-go" data-goto-tab="interview">Go to the INtUrNvIeW table →</button></p>
+          <p class="muted">One tap, straight to the table — sign in there, run the Mirror read, and look around the desk. Trading itself opens with Paper Cycle 1.</p>
         </section>
 
         <section class="tabpage" data-tabpage="about" hidden>
@@ -1407,6 +1459,7 @@
                 <button id="logout-btn" type="button" class="hidden">Sign out</button>
               </div>
             </div>
+            <div id="season-banner" class="season-banner hidden"></div>
             <p class="muted intro">Paper trading only. RemBo watches how you trade — sizing, entries, exits,
             revenge trades, profit-taking — and your notebook fills in as you go. Your end grade
             decides: WuRkFoRsE, or TrAdAhOLiCs AnOnNoMuS and a re-sit. Nothing here is a recommendation;
@@ -1427,28 +1480,59 @@
               browser never gets to name its own address.</p>
             </section>
 
+            <!-- Prices first (desk declutter, 2026-12-15): the markets
+                 are the first thing under the sign-in row — the two
+                 things a trader comes for are sign-in and prices, in
+                 that order, with nothing between them. The What's
+                 Cooking board and the launch wire live behind their
+                 toggles: present when wanted, never crowding the
+                 list by default. -->
+            <section class="card" id="markets-card">
+              <h3>Markets</h3>
+              <div class="row">
+                <button id="cooking-toggle" type="button" aria-expanded="false">What's Cooking</button>
+                <button id="launches-toggle" type="button" aria-expanded="false">New launches</button>
+              </div>
+              <div id="desk-cooking" class="hidden"></div>
+              <div id="markets-wrap">
+                <div class="row">
+                  <label>Search <input id="market-search" type="search" placeholder="any token — name, symbol, or mint address"></label>
+                  <span id="market-count" class="muted"></span>
+                </div>
+                <div id="markets" class="muted">Sign in to load the desk.</div>
+              </div>
+              <div id="token-detail" class="hidden">
+                <p><button id="td-back" type="button">← Back to markets</button></p>
+                <div id="td-body"></div>
+              </div>
+              <p class="muted">Market data provided by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a></p>
+            </section>
+
             <section id="account-panel" class="card hidden">
               <h3>Internship</h3>
               <div id="account-summary"></div>
               <h4>Open positions</h4>
               <div id="positions"></div>
-              <h4>Your wallet <span class="muted">(on-chain, read-only — the last 30 days)</span></h4>
-              <div id="wallet-panel"><p class="muted">Loading your wallet…</p></div>
+              <h4>Closed positions <span class="muted">(this attempt)</span></h4>
+              <div id="closed-positions"><p class="muted">Nothing closed yet.</p></div>
             </section>
 
-            <section class="card">
-              <h3>Markets</h3>
-              <div class="row">
-                <label>Search <input id="market-search" type="search" placeholder="any token — name, symbol, or mint address"></label>
-                <span id="market-count" class="muted"></span>
+            <section id="mirror-panel" class="card hidden">
+              <h3>The Wallet Mirror <span class="muted">(your placement read)</span></h3>
+              <div id="mirror-body">
+                <p class="muted">RemBo's Mirror reads the wallet you signed in with — its real activity on the chain — and places you in the founding cohort. Every wallet that takes the read is placed.</p>
+                <p><button id="mirror-btn" type="button">Run my placement read</button></p>
               </div>
-              <div id="markets" class="muted">Sign in to load the desk.</div>
-              <p class="muted">Market data provided by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a></p>
             </section>
 
             <section id="notebook-panel" class="card hidden">
               <h3>Notebook <span class="muted">(live — RemBo is watching)</span></h3>
               <div id="notebook"></div>
+            </section>
+
+            <section id="wallet-section" class="card hidden">
+              <h3>Your wallet <span class="muted">(on-chain, read-only — the last 30 days)</span></h3>
+              <div id="wallet-panel"><p class="muted">Loading your wallet…</p></div>
             </section>
 
             <p><button type="button" class="xlink" data-open-tab="rembo">When the trading is done, the verdict waits at RemBo's Console — MoMs BaCemINt →</button></p>
@@ -1648,15 +1732,10 @@
 
         <section class="tabpage" data-tabpage="orderup" hidden>
           <h2>What's Cooking</h2>
-          <p class="kick">The walk-up order window · the kitchen annex, ThE PuMpS · the early narrative tracker</p>
-          <p>ShEfF runs the kitchen, and the kitchen hears everything first. You don't have to come inside to hear it too: the kitchen's order window opens straight onto ThE PuMpS — a walk-up hatch on the annex wall, under its own ORDER UP sign. This window is the early narrative tracker: ShEfF serves up a preview of the narratives that are starting to cook — the emerging stories and catalysts that, out in the wild, are the kind coins get created from. Tracked early, teaser-style: what's bubbling, never the full order. The rest stays in the kitchen until it's served.</p>
-          <ul class="ticket-list">
-            <li class="ticket"><strong>ON THE PASS — the first catalyst.</strong> MeMeMaRt's own story starts with one: 3:15 AM, the graveyard shift, a dropped hardware wallet by the Bitcoin ATM, twelve words scribbled with it. Inside the story, that's the spark that could one day drive a coin into being in ThE bOtTuM.</li>
-            <li class="ticket"><strong>COOKING — narratives on the rise.</strong> The tracker watches for storylines gathering heat — the early kind that travel fast and get built on. When something starts cooking, it goes up on a ticket here.</li>
-            <li class="ticket"><strong>STILL IN THE KITCHEN — everything after.</strong> Later beats stay under the cloche until they drop. No titles, no full reveals — just the smell of what's coming.</li>
-            <li class="ticket"><strong>ThE DiP — new on the menu board.</strong> Buying the dip means picking up a coin after its price has fallen, on the read that the drop is a pause in its story rather than the end of it. The kitchen's rule: a dip is an indicator to look closer, never a signal by itself — some dips are just the first course of a fall, and only what's still cooking behind the price tells the difference. An indicator, never financial advice.</li>
-          </ul>
-          <p class="indicator-note">This tracker is an indicator only — it points at narratives that are cooking. It is not financial advice, and it doesn't recommend or promise any coin.</p>
+          <p class="kick">The walk-up order window · the kitchen annex, ThE PuMpS · the trending board</p>
+          <p>ShEfF runs the kitchen, and the kitchen hears everything first. This board is what the kitchen is tracking: the coins people are searching for most, right now — ranked, with the day's move and how crowded the table is. It is a board, not a door: nothing here trades, and nothing here is a recommendation.</p>
+          <div id="cooking-board"><p class="muted">The board is being written…</p></div>
+          <p class="indicator-note"><strong>what people are searching for — not what to buy.</strong> This tracker is an indicator only. It is not financial advice, and it doesn't recommend or promise any coin.</p>
         </section>
 
         <section class="tabpage" data-tabpage="storeops" hidden>
@@ -2072,6 +2151,7 @@
     <label>Stop % (loss) <input id="tm-stop" type="number" min="0" step="any" placeholder="e.g. 10"></label>
     <p class="muted">Target and stop are set <em>before</em> entry — that's the plan your grade reads.</p>
     <div id="tm-risk"></div>
+    <div id="tm-flags"></div>
     <p class="muted">Market data provided by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a></p>
     <div id="tm-findings"></div>
     <div class="row">
@@ -2340,6 +2420,37 @@
       showPage(id);
       panel.hidden = false;
       panelClose.focus({ preventScroll: true });
+      if (id === 'orderup') { loadCookingBoard(); }
+    }
+    /* What's Cooking — the trending board (one feed, two surfaces:
+       this window, and the toggle at the desk in app.js; both read
+       /api/whats-cooking). Rendered on open, from the live feed —
+       the board in the page is a mount point, never stale copy. */
+    var cookingLoaded = false;
+    function loadCookingBoard(){
+      var host = document.getElementById('cooking-board');
+      if (!host || cookingLoaded) { return; }
+      cookingLoaded = true;
+      fetch('/api/whats-cooking').then(function(r){ return r.json(); }).then(function(data){
+        var coins = (data && data.coins) || [];
+        if (!coins.length) {
+          host.innerHTML = '<p class="muted">Nothing is on the board right now — the kitchen is listening.</p>';
+          return;
+        }
+        var rows = coins.map(function(c){
+          var chg = (typeof c.change24h === 'number')
+            ? '<span class="' + (c.change24h >= 0 ? 'pos' : 'neg') + '">' + (c.change24h >= 0 ? '+' : '') + c.change24h.toFixed(1) + '%</span>'
+            : '—';
+          return '<tr><td>' + c.rank + '</td><td>' + String(c.name).replace(/[<>&]/g, '') +
+            ' <span class="muted">(' + String(c.symbol || '').toUpperCase().replace(/[<>&]/g, '') + ')</span></td><td>' +
+            chg + '</td><td>' + String(c.freshness || '').replace(/[<>&]/g, '') + '</td></tr>';
+        }).join('');
+        host.innerHTML = '<table class="cooking-table"><tr><th>#</th><th>Coin</th><th>24h</th><th>Freshness</th></tr>' + rows + '</table>' +
+          '<p class="muted">Freshness by ' + String(data.labelBasis || '').replace(/[<>&]/g, '') + '.</p>';
+      }).catch(function(){
+        cookingLoaded = false;
+        host.innerHTML = '<p class="muted">The board could not be read just now — try the window again in a moment.</p>';
+      });
     }
     function closePanel(){
       if (panel.hidden) { return; }
@@ -2386,6 +2497,24 @@
         });
       })(openers[n]);
     }
+    /* Goto buttons: walk to the target submenu's room AND open it,
+       in one tap — the Apply panel's "Go to the INtUrNvIeW table"
+       is the one that exists today. The panel is room-agnostic, so
+       without the walk the applicant would close the panel standing
+       outside, with the table a building away. roomOfTab is defined
+       with the site map below — hoisted var, function declaration,
+       and only ever called on a tap, long after the script ran. */
+    var goers = document.querySelectorAll('[data-goto-tab]');
+    for (n = 0; n < goers.length; n++) {
+      (function(btn){
+        onActivate(btn, function(){
+          var tab = btn.getAttribute('data-goto-tab');
+          var room = roomOfTab(tab);
+          if (room && currentView !== room.id) { goTo(room.id); }
+          openPanel(tab, btn);
+        });
+      })(goers[n]);
+    }
     onActivate(panelClose, closePanel);
     panel.addEventListener('click', function(e){
       if (e.target === panel) { closePanel(); }
@@ -2414,7 +2543,7 @@
       { id: 'outside', name: 'ThE PuMpS', go: 'Go to ThE PuMpS', items: [
         ['brand', 'What is MeMeMaRt · The Big Sign'],
         ['orderup', "What's Cooking"],
-        ['interview', 'INtUrNvIeW · The HeLp WaNtEd Sign'],
+        ['apply', 'HeLp WaNtEd · Apply'],
         ['about', 'About · The League & The Road Ahead']
       ] },
       { id: 'lobby', name: 'ThE fLOoR', go: 'Go to ThE fLOoR', items: [

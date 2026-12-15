@@ -106,7 +106,54 @@ async function refresh() {
   account = await api('/api/account');
   const payload = await api('/api/markets');
   markets = payload.markets || [];
-  renderAccount(); renderMarkets(); renderNotebook(); renderWallet();
+  renderAccount(); renderMarkets(); renderNotebook(); renderWallet(); renderClosed();
+  renderSeasonBanner();
+}
+
+/**
+ * The pre-season gate, on the desk's face: while Paper Cycle 1 has
+ * not opened, a regular user is told plainly — the desk is a
+ * showroom, the Mirror read is the working tool, trading starts
+ * January 4, 2027. Operators (and everyone, in season) see nothing.
+ */
+function renderSeasonBanner() {
+  const box = $('season-banner');
+  if (!box) return;
+  const season = account && account.season;
+  if (season && season.preseason && !season.canTrade) {
+    box.innerHTML = `<strong>Pre-season.</strong> The competition hasn't started yet — look around the desk, ` +
+      `run your Wallet Mirror placement read below, and be ready: <strong>Paper Cycle 1 opens January 4, 2027</strong>, and trading starts then.`;
+    box.classList.remove('hidden');
+  } else {
+    box.innerHTML = '';
+    box.classList.add('hidden');
+  }
+}
+
+/**
+ * Closed positions (Eric, 2026-12-15: "it doesn't show closed
+ * positions"). The ledger is the server's — this renders the
+ * current attempt's closes from /api/trades: coin, entry → exit,
+ * the size that was closed, realized P&L, and how the plan read.
+ * Best-effort like the wallet panel: a failed read leaves the last
+ * render standing rather than breaking the desk's refresh.
+ */
+async function renderClosed() {
+  const box = $('closed-positions');
+  if (!box || !address || !account) return;
+  let trades;
+  try { trades = (await api('/api/trades')).trades || []; }
+  catch { return; }
+  const closes = trades.filter((t) => t.type === 'close' && t.attempt === account.attempt);
+  if (!closes.length) { box.innerHTML = '<p class="muted">Nothing closed yet.</p>'; return; }
+  box.innerHTML = `<table><tr><th>Token</th><th>Entry → Exit</th><th>Closed</th><th>Realized P&amp;L</th><th>Plan</th></tr>${closes.map((t) => {
+    const entry = t.qty > 0 && t.entrySizeUsd != null ? t.entrySizeUsd / t.qty : null;
+    return `<tr><td>${esc(t.name)} (${esc(String(t.symbol).toUpperCase())})</td>` +
+      `<td>${entry != null ? fmtUsd(entry) : '—'} → ${fmtUsd(t.price)}</td>` +
+      `<td>${fmtUsd(t.entrySizeUsd != null ? t.entrySizeUsd : 0)}${t.fullExit ? '' : ` (${t.sellPct}%)`}</td>` +
+      `<td class="${(t.pnl || 0) >= 0 ? 'pos' : 'neg'}">${fmtUsd(t.pnl)}</td>` +
+      `<td>${t.planVerdict ? esc(t.planVerdict) : '<span class="muted">no plan</span>'}</td></tr>`;
+  }).join('')}</table>`;
 }
 
 function renderAuth() {
@@ -116,6 +163,8 @@ function renderAuth() {
   if (address) $('privy-box').classList.add('hidden');
   $('logout-btn').classList.toggle('hidden', !address);
   $('account-panel').classList.toggle('hidden', !address);
+  $('mirror-panel').classList.toggle('hidden', !address);
+  $('wallet-section').classList.toggle('hidden', !address);
   $('notebook-panel').classList.toggle('hidden', !address);
   $('verdict-panel').classList.toggle('hidden', !address);
   $('verdict-locked').classList.toggle('hidden', Boolean(address));
@@ -216,26 +265,43 @@ function renderAccount() {
   $('reenroll-btn').classList.toggle('hidden', account.status !== 'ta');
   $('finalize-btn').classList.toggle('hidden', account.status !== 'intern');
   const pos = account.positions || [];
-  $('positions').innerHTML = pos.length ? `<table><tr><th>Token</th><th>Qty</th><th>Entry</th><th>Plan</th><th></th></tr>${pos.map((p) => `
+  // Sell options (Eric, 2026-12-15: "there aren't enough sell
+  // options"): quarter steps plus a custom whole percent, all of
+  // them the same serialized close on the server — the fraction is
+  // the only difference, and the server validates it the same way.
+  $('positions').innerHTML = pos.length ? `<table><tr><th>Token</th><th>Qty</th><th>Entry</th><th>Plan</th><th>Sell</th></tr>${pos.map((p) => `
     <tr><td>${esc(p.name)} (${esc(String(p.symbol).toUpperCase())})</td><td>${p.qty.toFixed(4)}</td><td>${fmtUsd(p.entryPrice)}</td>
     <td>${p.plan ? `target ${p.plan.targetPct != null ? fmtPct(p.plan.targetPct * 100 / 100 * 100) : '—'}, stop ${p.plan.stopPct != null ? fmtPct(p.plan.stopPct * 100) : '—'}` : 'no plan'}</td>
-    <td><button data-close="${p.id}" data-pct="50">Sell 50%</button> <button data-close="${p.id}" data-pct="100">Sell all</button></td></tr>`).join('')}</table>`
+    <td><span class="row">${[25, 50, 75].map((pct) => `<button data-close="${p.id}" data-pct="${pct}">${pct}%</button>`).join(' ')}
+    <button data-close="${p.id}" data-pct="100">All</button>
+    <input class="sell-custom" id="sell-custom-${p.id}" type="number" min="1" max="100" step="1" placeholder="%">
+    <button data-close-custom="${p.id}">Sell %</button></span></td></tr>`).join('')}</table>`
     : '<p class="muted">No open positions.</p>';
-  for (const b of document.querySelectorAll('[data-close]')) {
-    b.addEventListener('click', async () => {
+  const wireClose = (btn, pctOf) => {
+    btn.addEventListener('click', async () => {
+      const positionId = btn.dataset.close || btn.dataset.closeCustom;
+      const sellPct = pctOf();
+      if (!Number.isInteger(sellPct) || sellPct < 1 || sellPct > 100) { alert('Enter a whole percent from 1 to 100.'); return; }
       // One sale per position at a time: a close takes seconds to price,
       // and a second tap while it is in flight used to send a second
       // sale of the same position. The server now serializes sales per
       // account and refuses a repeat — this guard keeps the extra tap
       // from ever leaving the page.
-      const siblings = document.querySelectorAll(`[data-close="${b.dataset.close}"]`);
+      const siblings = [...document.querySelectorAll(`[data-close="${positionId}"]`), ...document.querySelectorAll(`[data-close-custom="${positionId}"]`)];
       siblings.forEach((x) => { x.disabled = true; });
       try {
-        const r = await api('/api/trade/close', { method: 'POST', body: JSON.stringify({ positionId: b.dataset.close, sellPct: Number(b.dataset.pct) }) });
+        const r = await api('/api/trade/close', { method: 'POST', body: JSON.stringify({ positionId, sellPct }) });
         showFindings(r.record.findings, 'Close recorded');
         await refresh();
       } catch (e) { alert(e.message); }
       finally { siblings.forEach((x) => { x.disabled = false; }); }
+    });
+  };
+  for (const b of document.querySelectorAll('[data-close]')) wireClose(b, () => Number(b.dataset.pct));
+  for (const b of document.querySelectorAll('[data-close-custom]')) {
+    wireClose(b, () => {
+      const input = document.getElementById(`sell-custom-${b.dataset.closeCustom}`);
+      return input ? Number(input.value) : NaN;
     });
   }
   if (account.grade) renderGrade(account.grade);
@@ -271,6 +337,49 @@ async function renderWallet() {
 }
 
 let marketQuery = '';
+// The markets card has three faces: the list (default), the launch
+// wire (the toggle), and one token's detail (a row tap). The detail
+// is a sub-view, never a dead end — the back button is part of its
+// markup, always on screen while it is open (Eric, 2026-12-15:
+// "there's no back button").
+let marketMode = 'list'; // 'list' | 'launches'
+let launchRows = [];
+let detailCoinId = null;
+
+function ageLabel(launchedAt) {
+  if (!launchedAt) return '';
+  const mins = Math.max(0, Math.round((Date.now() - launchedAt) / 60000));
+  if (mins < 60) return `${mins}m old`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 48) return `${hrs}h old`;
+  return `${Math.floor(hrs / 24)}d old`;
+}
+
+function showTokenDetail(coinId) {
+  const c = markets.find((m) => m.id === coinId) || launchRows.find((m) => m.id === coinId);
+  if (!c) return;
+  detailCoinId = coinId;
+  $('td-body').innerHTML =
+    `<h4>${esc(c.name)} (${esc(String(c.symbol || '').toUpperCase())})</h4>` +
+    (c.viewOnly
+      ? `<p class="flag">${esc(c.viewOnlyReason || 'This token cannot be traded yet.')}</p>`
+      : `<p>Price: <strong>${fmtUsd(c.current_price)}</strong> · 24h: <span class="${(c.price_change_percentage_24h || 0) >= 0 ? 'pos' : 'neg'}">${fmtPct(c.price_change_percentage_24h)}</span></p>` +
+        (c.newLaunch ? `<p class="flag">NEW LAUNCH${c.launchedAt ? ` — ${esc(ageLabel(c.launchedAt))}` : ''}. Fresh tokens are the wildest water in the market: size like it.</p>` : '') +
+        `<p class="muted">Priced via ${esc(c.source || '—')}${c.liquidity != null ? ` · liquidity ${fmtUsd(c.liquidity)}` : ''}${c.market_cap != null ? ` · market cap ${fmtUsd(c.market_cap)}` : ''}</p>` +
+        (c.risk ? `<p class="${RISK_CLASS[c.risk.band] || 'muted'}">${esc(riskBadgeText(c.risk))}</p>` : '') +
+        (c.security ? `<p class="muted">${esc(goplusSummaryText(c.security))}</p>` : '') +
+        (c.thinLiquidity ? `<p class="flag">Thin liquidity — about ${fmtUsd(c.liquidity)} pooled. Quotes this thin can jump or slip between open and close.</p>` : '') +
+        `<p><button data-buy="${esc(c.id)}">Buy</button></p>`);
+  $('markets-wrap').classList.add('hidden');
+  $('token-detail').classList.remove('hidden');
+  for (const b of document.querySelectorAll('[data-buy]')) b.addEventListener('click', () => openTradeBox(b.dataset.buy));
+}
+
+function backToMarkets() {
+  detailCoinId = null;
+  $('token-detail').classList.add('hidden');
+  $('markets-wrap').classList.remove('hidden');
+}
 
 // ---------- RugCheck risk badges + GoPlus signals ----------
 // A badge is information, never a gate: it renders where the server
@@ -309,26 +418,38 @@ const RENDER_LIMIT = 250;
 
 function renderMarkets() {
   if (!address) { $('markets').textContent = 'Sign in to load the desk.'; $('market-count').textContent = ''; return; }
+  if (detailCoinId) { showTokenDetail(detailCoinId); return; }
+  const inLaunches = marketMode === 'launches';
+  const source = inLaunches ? launchRows : markets;
   const q = marketQuery.trim().toLowerCase();
-  const shown = q
-    ? markets.filter((c) => String(c.name).toLowerCase().includes(q) || String(c.symbol).toLowerCase().includes(q) || String(c.id).toLowerCase() === q)
-    : markets;
+  const shown = (!inLaunches && q)
+    ? source.filter((c) => String(c.name).toLowerCase().includes(q) || String(c.symbol).toLowerCase().includes(q) || String(c.id).toLowerCase() === q)
+    : source;
   const page = shown.slice(0, RENDER_LIMIT);
-  $('market-count').textContent = `${shown.length} of ${markets.length} tokens loaded` +
-    (page.length < shown.length ? ` — showing the first ${page.length}; search finds any token` : '');
+  $('market-count').textContent = inLaunches
+    ? `${shown.length} new launches on the wire`
+    : `${shown.length} of ${markets.length} tokens loaded` +
+      (page.length < shown.length ? ` — showing the first ${page.length}; search finds any token` : '');
   $('markets').innerHTML = page.length ? `<table><tr><th>Token</th><th>Price</th><th>24h</th><th>Source</th><th>Risk</th><th></th></tr>${page.map((c) => `
-    <tr><td>${esc(c.name)} (${esc(String(c.symbol).toUpperCase())})</td><td>${fmtUsd(c.current_price)}</td>
+    <tr><td><button class="xlinklike" data-detail="${esc(c.id)}">${esc(c.name)} (${esc(String(c.symbol || '').toUpperCase())})</button>${c.newLaunch ? ` <span class="flag">NEW LAUNCH${c.launchedAt ? ` · ${esc(ageLabel(c.launchedAt))}` : ''}</span>` : ''}</td><td>${c.viewOnly ? '—' : fmtUsd(c.current_price)}</td>
     <td class="${(c.price_change_percentage_24h || 0) >= 0 ? 'pos' : 'neg'}">${fmtPct(c.price_change_percentage_24h)}</td>
     <td class="muted">${esc(c.source || '—')}</td>
     <td>${c.risk ? `<span class="${RISK_CLASS[c.risk.band] || 'muted'}">${esc(riskBadgeText(c.risk))}</span>` : '<span class="muted">—</span>'}${c.security ? `<br><span class="muted">${esc(goplusSummaryText(c.security))}</span>` : ''}</td>
-    <td><button data-buy="${esc(c.id)}">Buy</button></td></tr>`).join('')}</table>`
-    : '<p class="muted">No tokens match that search.</p>';
+    <td>${c.viewOnly ? `<span class="muted" title="${esc(c.viewOnlyReason || '')}">View only</span>` : `<button data-buy="${esc(c.id)}">Buy</button>`}</td></tr>`).join('')}</table>`
+    : (inLaunches ? '<p class="muted">The launch wire is quiet right now.</p>' : '<p class="muted">No tokens match that search.</p>');
   for (const b of document.querySelectorAll('[data-buy]')) b.addEventListener('click', () => openTradeBox(b.dataset.buy));
+  for (const b of document.querySelectorAll('[data-detail]')) b.addEventListener('click', () => showTokenDetail(b.dataset.detail));
 }
 
 function openTradeBox(coinId) {
   tradeCoin = markets.find((m) => m.id === coinId);
-  if (!tradeCoin) return;
+  if (!tradeCoin) {
+    // A launch-wire row trades through the same ticket: adopt it
+    // into the loaded list so the desk treats it like any token.
+    const fresh = launchRows.find((m) => m.id === coinId);
+    if (fresh && !fresh.viewOnly) { markets.push(fresh); tradeCoin = fresh; }
+  }
+  if (!tradeCoin || tradeCoin.viewOnly) return;
   // Every open starts pristine: size/target/stop from a previous ticket
   // must never ride into this one (a second buy once inherited a filled
   // size and was rejected for insufficient cash). This reset lives ONLY
@@ -370,7 +491,48 @@ function openTradeBox(coinId) {
       ? `<p class="flag">Thin liquidity — about ${fmtUsd(tradeCoin.liquidity)} pooled for this token. Quotes on tokens this thin can jump or slip between open and close. The trade is still yours.</p>`
       : '');
   $('tm-findings').innerHTML = '';
+  $('tm-flags').innerHTML = '';
   $('trade-modal').classList.remove('hidden');
+  previewFlags(); // the habit flags for the ticket as opened; typing re-runs them
+}
+
+/**
+ * Pre-buy flags (Eric, 2026-12-15: "it doesn't flag you before you
+ * buy the way UvU does"). The server runs the open detectors
+ * against the ticket as it stands — oversizing, chasing, revenge
+ * re-entry, the risk band — and the ticket shows them as warnings
+ * with the numbers that triggered them. Advisory only: Confirm
+ * stays live whatever they say. Best-effort: a failed preview
+ * leaves the flags area as it was; the trade itself never waits
+ * on it, and the real open re-runs the same detectors for the
+ * record.
+ */
+let previewTimer = null;
+let previewSeq = 0;
+async function previewFlags() {
+  if (!tradeCoin || $('trade-modal').classList.contains('hidden')) return;
+  const seq = ++previewSeq;
+  const body = {
+    coinId: tradeCoin.id,
+    sizeUsd: Number($('tm-size').value) || 0,
+    targetPct: $('tm-target').value === '' ? null : Number($('tm-target').value) / 100,
+    stopPct: $('tm-stop').value === '' ? null : Number($('tm-stop').value) / 100,
+  };
+  if (!(body.sizeUsd > 0)) { $('tm-flags').innerHTML = ''; return; }
+  try {
+    const r = await api('/api/trade/preview', { method: 'POST', body: JSON.stringify(body) });
+    if (seq !== previewSeq) return; // a newer keystroke owns the ticket now
+    const flags = (r.findings || []).filter((f) => (f.points || 0) > 0);
+    $('tm-flags').innerHTML = flags.length
+      ? `<p class="muted">RemBo's pre-trade flags — warnings, not blocks. The trade stays yours:</p>` +
+        flags.map((f) => `<p class="flag">${esc(f.text)}</p>`).join('')
+      : '<p class="note">No pre-trade flags on this ticket.</p>';
+  } catch { /* the flags are advice; their absence blocks nothing */ }
+}
+
+function schedulePreview() {
+  if (previewTimer) clearTimeout(previewTimer);
+  previewTimer = setTimeout(previewFlags, 400);
 }
 
 function showFindings(findings, title) {
@@ -438,6 +600,8 @@ async function serverSearch(q) {
 
 $('market-search').addEventListener('input', (e) => {
   marketQuery = e.target.value;
+  if (marketMode !== 'list') { marketMode = 'list'; $('launches-toggle').setAttribute('aria-expanded', 'false'); }
+  if (detailCoinId) backToMarkets();
   if (address) renderMarkets();
   const q = marketQuery.trim();
   if (searchTimer) clearTimeout(searchTimer);
@@ -454,17 +618,99 @@ function privyAlert(e) {
 }
 $('privy-send').addEventListener('click', () => privySendCode().catch(privyAlert));
 $('privy-login').addEventListener('click', () => privyLogin().catch(privyAlert));
-$('logout-btn').addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); address = null; account = null; privySessionLive = false; renderAuth(); $('markets').textContent = 'Sign in to load the desk.'; $('wallet-panel').innerHTML = ''; $('standing').innerHTML = ''; $('grade-box').innerHTML = ''; });
+$('logout-btn').addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); address = null; account = null; privySessionLive = false; renderAuth(); $('markets').textContent = 'Sign in to load the desk.'; $('wallet-panel').innerHTML = ''; $('standing').innerHTML = ''; $('grade-box').innerHTML = ''; $('closed-positions').innerHTML = ''; $('season-banner').classList.add('hidden'); backToMarkets(); });
 $('tm-cancel').addEventListener('click', () => $('trade-modal').classList.add('hidden'));
+// Clicking the backdrop closes the ticket without buying (Eric,
+// 2026-12-15: "you should be able to click out of the buy box and
+// it close"). Only a click ON the backdrop itself — clicks inside
+// the box are the box's own business.
+$('trade-modal').addEventListener('click', (e) => {
+  if (e && e.target === $('trade-modal')) $('trade-modal').classList.add('hidden');
+});
+for (const id of ['tm-size', 'tm-target', 'tm-stop']) $(id).addEventListener('input', schedulePreview);
 $('tm-confirm').addEventListener('click', async () => {
   const sizeUsd = Number($('tm-size').value);
   const t = $('tm-target').value === '' ? null : Number($('tm-target').value) / 100;
   const s = $('tm-stop').value === '' ? null : Number($('tm-stop').value) / 100;
   try {
     const r = await api('/api/trade/open', { method: 'POST', body: JSON.stringify({ coinId: tradeCoin.id, sizeUsd, targetPct: t, stopPct: s }) });
-    showFindings(r.record.findings, 'Open recorded — notebook updated');
+    // A placed buy closes the ticket and returns the trader to the
+    // desk, new position on it (Eric, 2026-12-15: "when you buy,
+    // the window stays"). The open's findings live in the notebook
+    // the refresh re-renders — nothing is lost by closing.
+    $('trade-modal').classList.add('hidden');
     await refresh();
   } catch (e) { alert(e.message); }
+});
+
+// ---- Token detail: the back button is always there while it's open ----
+$('td-back').addEventListener('click', () => { backToMarkets(); if (address) renderMarkets(); });
+
+// ---- What's Cooking at the desk: the same board as the exterior
+// window, behind a toggle (Eric's amendment, 2026-12-15) — closed
+// by default, opened deliberately, never crowding the list. ----
+let cookingOpen = false;
+let cookingFetched = false;
+$('cooking-toggle').addEventListener('click', async () => {
+  cookingOpen = !cookingOpen;
+  $('cooking-toggle').setAttribute('aria-expanded', String(cookingOpen));
+  $('desk-cooking').classList.toggle('hidden', !cookingOpen);
+  if (!cookingOpen || cookingFetched) return;
+  cookingFetched = true;
+  const box = $('desk-cooking');
+  box.innerHTML = '<p class="muted">The board is being written…</p>';
+  try {
+    const data = await api('/api/whats-cooking');
+    const coins = (data && data.coins) || [];
+    box.innerHTML = coins.length
+      ? `<table class="cooking-table"><tr><th>#</th><th>Coin</th><th>24h</th><th>Freshness</th></tr>${coins.map((c) => `
+        <tr><td>${c.rank}</td><td>${esc(c.name)} <span class="muted">(${esc(String(c.symbol || '').toUpperCase())})</span></td>
+        <td class="${(c.change24h || 0) >= 0 ? 'pos' : 'neg'}">${c.change24h == null ? '—' : fmtPct(c.change24h)}</td><td>${esc(c.freshness || '')}</td></tr>`).join('')}</table>
+        <p class="muted">what people are searching for — not what to buy.</p>`
+      : '<p class="muted">Nothing is on the board right now — the kitchen is listening.</p>';
+  } catch {
+    cookingFetched = false;
+    box.innerHTML = '<p class="muted">The board could not be read just now.</p>';
+  }
+});
+
+// ---- New launches: the toggle swaps the list for the launch wire ----
+let launchesOpen = false;
+$('launches-toggle').addEventListener('click', async () => {
+  launchesOpen = !launchesOpen;
+  $('launches-toggle').setAttribute('aria-expanded', String(launchesOpen));
+  if (!launchesOpen) {
+    marketMode = 'list';
+    if (address) renderMarkets();
+    return;
+  }
+  try {
+    const payload = await api('/api/markets/launches');
+    launchRows = payload.markets || [];
+  } catch { launchRows = []; }
+  marketMode = 'launches';
+  if (detailCoinId) backToMarkets();
+  if (address) renderMarkets();
+});
+
+// ---- The Wallet Mirror: the placement read, at the table ----
+$('mirror-btn').addEventListener('click', async () => {
+  const box = $('mirror-body');
+  box.innerHTML = '<p class="muted">Reading your wallet…</p>';
+  try {
+    const r = await api('/api/wallet/mirror');
+    const a = r.activity;
+    box.innerHTML =
+      `<p>Wallet: <strong>${esc(String(r.address).slice(0, 4))}…${esc(String(r.address).slice(-4))}</strong> · Balance: <strong>${fmtSol(r.balance && r.balance.sol)} SOL</strong> · Holdings: ${r.holdingsCount} token(s)</p>` +
+      (a
+        ? `<p>Last ${a.windowDays} days on-chain: <strong>${a.transactions}</strong> transaction(s) across <strong>${a.activeDays}</strong> active day(s)` +
+          (a.failed ? ` · <span class="flag">${a.failed} failed (${a.failedSharePct}%)</span>` : ' · none failed') +
+          (a.lastAt ? ` · last active ${esc(new Date(a.lastAt).toLocaleDateString())}` : '') + `.</p>`
+        : '<p class="flag">The activity read is unavailable right now — the read shows what it could not read rather than guessing.</p>') +
+      `<p><strong>Placement:</strong> placed — ${esc(r.placement.startingPoint)}. Nobody is excluded by this read.</p>` +
+      `<p class="muted">${esc(r.placement.divisionNote)}</p>` +
+      `<p class="muted">${esc(r.grade.note)}</p>`;
+  } catch (e) { box.innerHTML = `<p class="flag">The Mirror could not read your wallet (${esc(e.message)}).</p>`; }
 });
 $('finalize-btn').addEventListener('click', async () => {
   try {

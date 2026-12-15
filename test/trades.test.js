@@ -149,7 +149,9 @@ async function run() {
 
   // ---- HTTP wiring: proof gate, trade over the wire ----------------------------------
   {
-    const app = buildApp({ marketKind: 'fixture', dataFile: null });
+    // season opensAt 0: this block simulates in-season play over
+    // HTTP; the pre-season gate has its own suite (restructure).
+    const app = buildApp({ marketKind: 'fixture', dataFile: null, season: { opensAt: 0 } });
     app.market.setCoin('calm', { price: 100, change24h: 1, spark: waveSpark() });
     const server = createServer(app);
     await new Promise((r) => server.listen(0, r));

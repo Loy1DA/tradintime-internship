@@ -37,7 +37,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 785 checks, all must pass, no live API key needed
+npm test                    # 918 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -232,10 +232,10 @@ endpoint works keyless.
 ## Tests
 
 ```bash
-npm test                  # 785 checks, all must pass, NO live API key needed
+npm test                  # 918 checks, all must pass, NO live API key needed
 ```
 
-Seventeen suites (plain Node, zero dependencies, every check
+Nineteen suites (plain Node, zero dependencies, every check
 named): `auth` (challenge/verify/session, every failure code, replay and
 expiry, the unconfigured-Privy stub), `trades` (execution and cash math, frozen
 snapshots, append-only records, persistence, the HTTP wiring end to end),
@@ -302,7 +302,23 @@ repairs exactly the duplicate-close signature onto the caller's
 expected cash figure, refuses everything else without touching state,
 snapshots before it mutates, and can never run twice — the route that
 voided the one phantom record the pre-fix double-sell race left in
-Eric's live attempt), and `static` (static
+Eric's live attempt), `restructure` (the 2026-12-15 restructure: the
+approved big-sign copy with the name lore removed, the Apply panel's
+three-beat orientation and its one button to the table, the desk's
+single home, the pre-season gate — a regular user refused with a
+human sentence, an operator exempt, a close never gated, the gate
+lifting at the Cycle 1 instant — the pre-buy flags firing in
+preview and writing nothing, the sell fractions 25/33/75/100
+reconciling to the cent, the close's reads running concurrently,
+the DexScreener launch wire priced and view-only, search reaching
+the launches, the What's Cooking feed and its freshness labels,
+and the Wallet Mirror read — real activity stats, ticket-model
+placement, and the grade honestly unavailable rather than faked),
+`restructure-ui` (the desk's client behaviors in a vm: a placed buy
+closes the ticket, the backdrop dismisses it, the token detail's
+back button, closed positions rendering from the ledger, pre-buy
+flags on the ticket, and the What's Cooking / New launches toggles),
+and `static` (static
 file serving: the store's .webp plates go out as image/webp, checked
 against the content-type the real server actually sends).
 
@@ -325,6 +341,15 @@ lib/
                            (Helius DAS, degrading to token accounts),
                            and capped transaction history for the
                            proven address — read-only, always
+  wallet/mirror.js         the Wallet Mirror: the placement read —
+                           real signature-level activity stats and
+                           ticket-model placement; the habit grade
+                           is reported unavailable, never faked
+  season.js                the pre-season gate: trading and fresh
+                           attempts refuse with a human sentence
+                           until Paper Cycle 1 opens (Jan 4, 2027,
+                           00:00 America/New_York); PRESEASON_OPERATORS
+                           exempts Eric's test accounts by address
   wallet/rpc.js            the RPC failover client behind it: Helius
                            → QuickNode → Alchemy → Solana public RPC,
                            per-lane health, every lane env-gated
@@ -499,8 +524,11 @@ a human sentence, never the raw code. Covered by
 - **The store layer** — stores, hiring from the WuRkFoRsE, StOoRcLoSeD.
 - **RemBo market-maker v1** (Verdict Batch #5) — simulated fills with
   slippage and depth; the desk currently fills at the quoted price.
-- **Pre-trade warnings** — the spec's "feedback at the decision point"
-  (a warning before the trade confirms). Milestone 1 computes findings
-  at execution; the confirm-time preview is a UI milestone.
+- **The Mirror's swap-level grade** — the placement read reports real
+  signature-level activity and places every wallet that takes it, but
+  the habit grade (and the division sort, and the 10+ opens floor)
+  needs parsed swap history, which the wallet lane does not read yet.
+  Until it does, the Mirror says so on its face rather than dressing
+  signature counts up as a grade.
 - **A real database** behind `lib/store.js`, if the league outgrows a
   JSON document.

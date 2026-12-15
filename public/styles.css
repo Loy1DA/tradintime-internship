@@ -36,6 +36,49 @@
 #auth-box{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
 #desk .intro{max-width:70ch}
 
+/* ---------- restructure additions (2026-12-15) ---------- */
+/* The pre-season banner: the gate, stated on the desk's face. */
+#desk .season-banner{
+  margin-top:.85rem;background:#fdf3d3;
+  border:2px solid rgba(20,16,12,.55);border-radius:10px;
+  padding:.6rem .95rem;line-height:1.5;font-weight:700;
+}
+#desk .season-banner.hidden{display:none !important}
+/* Apply-panel previews: the real surfaces, view-only (FieldYours
+   pattern — see it before you do it). Static sample renders in the
+   panel's own tones; they take no input and hold no live data. */
+.preview{
+  background:#fff8e2;color:var(--ink);
+  border:2px solid rgba(20,16,12,.55);border-radius:10px;
+  padding:.7rem .95rem;margin:.6rem 0;line-height:1.55;font-weight:600;
+  pointer-events:none;
+}
+.preview .pv-line{margin:.25rem 0}
+.preview .pv-note{color:var(--muted);font-size:.85rem;margin:.35rem 0 0}
+.preview .pv-table{border-collapse:collapse;margin:.4rem 0}
+.preview .pv-table th,.preview .pv-table td{padding:.15rem .7rem .15rem 0;text-align:left}
+.preview .pos{color:#0d7a3f;font-weight:800}
+.preview .neg{color:#b02a1e;font-weight:800}
+.apply-go{
+  background:var(--ink);color:var(--paper);
+  border:2px solid var(--ink);border-radius:999px;
+  font:inherit;font-size:1rem;font-weight:800;cursor:pointer;
+  padding:.55rem 1.2rem;
+}
+/* What's Cooking board table (both surfaces share the shape). */
+.cooking-table{border-collapse:collapse;margin:.5rem 0}
+.cooking-table th,.cooking-table td{padding:.2rem .8rem .2rem 0;text-align:left}
+/* Sell options: the fraction row and the custom-% input. */
+#desk .sell-custom{width:4.2rem}
+#desk td .row{display:flex;gap:.35rem;align-items:center;flex-wrap:wrap}
+/* Token names in the markets table are buttons that read as text:
+   they open the token's detail view, they are not pills. */
+#desk button.xlinklike{
+  background:none;border:none;border-radius:0;color:inherit;
+  padding:0;font:inherit;font-weight:700;cursor:pointer;
+  text-decoration:underline;text-underline-offset:2px;
+}
+
 /* ---------- splitbox cards ---------- */
 #desk .card,#verdict .card{
   margin-top:.85rem;background:#fff8e2;

@@ -27,6 +27,14 @@
  *                               ./.env); never in code, never in chat.
  *                               Without it, Privy sign-in fails closed.
  *       INTERNSHIP_DATA_FILE  → state file path (default ./data/state.json)
+ *       CYCLE_OPENS_AT        → ISO timestamp for when trading opens
+ *                               (default: Paper Cycle 1, Jan 4 2027,
+ *                               00:00 America/New_York — lib/season.js)
+ *       PRESEASON_OPERATORS   → comma-separated wallet addresses
+ *                               exempt from the pre-season gate
+ *                               (Eric's test accounts). UNSET = no
+ *                               exemptions: trading stays closed for
+ *                               everyone until the cycle opens.
  *       BACKUP_TOKEN          → bearer secret for the off-service
  *                               backup pull (GET /api/admin/state-export)
  *                               and the one operator repair route
@@ -78,6 +86,8 @@ const { createBackupScheduler, snapshotBeforeMigration } = require('./lib/backup
 const { createMarketData } = require('./lib/marketdata');
 const { createDesk } = require('./lib/desk');
 const { createInternship } = require('./lib/internship');
+const { createSeasonGate } = require('./lib/season');
+const { createMirror } = require('./lib/wallet/mirror');
 
 const COOKIE = 'internship_proof';
 
@@ -168,21 +178,29 @@ function buildApp({
   privy = null,
   walletData = null,
   safety = null,
+  season = null,
 } = {}) {
   const proofs = createProofStore({ now });
   const providers = createWalletProviders({ proofStore: proofs, enabled: walletProviders, privy: resolvePrivyConfig(privy), now });
   const store = createStore({ file: dataFile, now });
   const market = createMarketData({ kind: marketKind || undefined, now });
-  const desk = createDesk({ store, market, now });
-  const internship = createInternship({ store, desk, now });
+  // The pre-season gate (lib/season.js): built here, from the
+  // environment, and handed to the desk and the internship — the
+  // production path is always gated. Tests that simulate in-season
+  // play pass `season: { opensAt: 0 }` explicitly; nothing about the
+  // gate is ever silently off.
+  const seasonGate = createSeasonGate({ now, ...(season || {}) });
+  const desk = createDesk({ store, market, now, season: seasonGate });
+  const internship = createInternship({ store, desk, now, season: seasonGate });
   const wallet = createWalletData({ ...resolveWalletDataConfig(walletData), now });
+  const mirror = createMirror({ wallet, now });
   const safetyLane = safety || createSafetyLanes({ now });
   // State backups (lib/backups.js): the store already took its boot
   // snapshot inside createStore; this scheduler adds the hourly and
   // daily rotations. It is only STARTED by the main entrypoint —
   // tests build apps freely without arming timers.
   const backups = dataFile ? createBackupScheduler({ file: dataFile, now }) : null;
-  return { proofs, providers, store, market, desk, internship, wallet, safety: safetyLane, dataFile, backups };
+  return { proofs, providers, store, market, desk, internship, wallet, mirror, season: seasonGate, safety: safetyLane, dataFile, backups };
 }
 
 function readCookie(req, name) {
@@ -402,6 +420,44 @@ function createServer(app) {
         }
         return send(res, 200, payload);
       }
+      if (p === '/api/markets/launches' && req.method === 'GET') {
+        // The launch wire (Eric, 2026-12-15): the newest tokens on
+        // the DEX surface, priced where a pair exists and view-only
+        // with the reason where none does yet. Public, like the
+        // markets list — looking was never gated; trading is.
+        const rows = typeof app.market.getNewLaunches === 'function'
+          ? await app.market.getNewLaunches()
+          : [];
+        if (app.safety) {
+          try { await app.safety.annotate(rows.filter((r) => r.current_price > 0)); } catch { /* badges are decoration */ }
+        }
+        return send(res, 200, { markets: rows, fetchedAt: new Date().toISOString() });
+      }
+      if (p === '/api/whats-cooking' && req.method === 'GET') {
+        // What's Cooking — the trending board. ONE feed, two
+        // surfaces (Eric's amendment, 2026-12-15): ShEfF's window
+        // on the exterior and an optional toggle at the desk read
+        // this same route. The board is what the scanner tracks —
+        // CoinGecko's most-searched coins, with rank and 24h move.
+        // The freshness labels are the scanner's; the scanner
+        // assigns them by day-streak across its daily snapshots,
+        // which this live feed does not keep — so here they are
+        // assigned by the honest proxy of position on today's
+        // list (the top of a most-searched list is its crowded
+        // end), and the payload says so in `labelBasis`. Display
+        // only: the board recommends nothing and trades nothing.
+        const coins = typeof app.market.getTrendingCoins === 'function'
+          ? await app.market.getTrendingCoins()
+          : [];
+        const freshnessFor = (rank) => (rank <= 3
+          ? "Everybody's already eating"
+          : rank <= 8 ? 'On the grill' : 'Just smelling it');
+        return send(res, 200, {
+          coins: coins.map((c) => ({ ...c, freshness: freshnessFor(c.rank) })),
+          labelBasis: 'rank on today\'s trending list — the daily board assigns these labels by day-streak; this live feed keeps no streak history',
+          fetchedAt: new Date().toISOString(),
+        });
+      }
 
       // ---- everything below is proof-gated: the address comes from the proof ----
       if (p === '/api/account' && req.method === 'GET') {
@@ -420,6 +476,24 @@ function createServer(app) {
         const address = gate(req, res); if (!address) return;
         const account = app.store.accountFor(address);
         return send(res, 200, { trades: account.trades });
+      }
+      if (p === '/api/wallet/mirror' && req.method === 'GET') {
+        // The Wallet Mirror — the placement read (RemBo's engine,
+        // on this site; lib/wallet/mirror.js). The address comes
+        // from the proof, never from the request: a session can
+        // only ever mirror its own wallet. A read, not a trade —
+        // it runs in pre-season too; it is the season's one tool.
+        const address = gate(req, res); if (!address) return;
+        return send(res, 200, await app.mirror.read(address));
+      }
+      if (p === '/api/trade/preview' && req.method === 'POST') {
+        // Pre-buy flags: the open detectors run against the trade
+        // that WOULD happen, before it exists (lib/desk.js
+        // previewOpen). Advisory only — nothing is written, and
+        // the real open re-runs the same detectors at execution.
+        const address = gate(req, res); if (!address) return;
+        const body = await readJson(req);
+        return send(res, 200, await app.desk.previewOpen(address, body));
       }
       if (p === '/api/trade/open' && req.method === 'POST') {
         const address = gate(req, res); if (!address) return;
