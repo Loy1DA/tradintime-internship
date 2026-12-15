@@ -214,6 +214,57 @@ async function run() {
     await new Promise((r) => server.close(r));
   }
 
+  // ---- a restart kills the proof, not the sign-in -------------------------
+  // Proofs live in server memory: a deploy between sign-in and trade
+  // wipes them, and the desk's cookie becomes a stranger (Eric's live
+  // trade, 2026-12-15 — the paperwork deploy restarted the service 26
+  // minutes after his sign-in; his first Confirm died NOT_PROVEN).
+  // The server half of the recovery: a fresh Privy verify — the same
+  // access token, re-verified against JWKS and re-resolved from
+  // Privy's record — mints a working proof for the same address.
+  {
+    const { fetchImpl } = mockPrivyFetch({ jwks: keys.jwks, user: userFixture(embedded.address, external.address) });
+    const cfg = { now, marketKind: 'fixture', dataFile: null, privy: { appId: APP_ID, appSecret: DUMMY_SECRET, fetchImpl } };
+    const post = (base) => async (p, body, cookie) => {
+      const res = await fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body || {}) });
+      return { res, body: await res.json().catch(() => ({})) };
+    };
+
+    const app1 = buildApp(cfg);
+    app1.market.setCoin('calm', { price: 100, change24h: 1, spark: waveSpark() });
+    const server1 = createServer(app1);
+    await new Promise((r) => server1.listen(0, r));
+    const base1 = `http://127.0.0.1:${server1.address().port}`;
+    const ver1 = await post(base1)('/api/auth/verify', { provider: 'privy', accessToken: signToken(keys.privateKey, goodClaims()) });
+    h.eq('sign-in on the first instance succeeds', ver1.res.status, 200);
+    const cookie1 = (ver1.res.headers.get('set-cookie') || '').split(';')[0];
+    await new Promise((r) => server1.close(r));
+
+    // The "restart": a brand-new app instance — fresh in-memory proofs.
+    const app2 = buildApp(cfg);
+    app2.market.setCoin('calm', { price: 100, change24h: 1, spark: waveSpark() });
+    const server2 = createServer(app2);
+    await new Promise((r) => server2.listen(0, r));
+    const base2 = `http://127.0.0.1:${server2.address().port}`;
+
+    const staleRes = await fetch(base2 + '/api/account', { headers: { cookie: cookie1 } });
+    const stale = await staleRes.json();
+    h.eq('post-restart the old cookie is a stranger', staleRes.status, 401);
+    h.eq('the failure code is NOT_PROVEN', stale.error && stale.error.code, 'NOT_PROVEN');
+    h.eq('the failure reason is a human sentence, not the raw code', stale.error && stale.error.reason,
+      'Your wallet proof was not found — sign in again to keep trading.');
+
+    const ver2 = await post(base2)('/api/auth/verify', { provider: 'privy', accessToken: signToken(keys.privateKey, goodClaims()) });
+    h.eq('re-verify after the restart succeeds', ver2.res.status, 200);
+    h.eq('re-verify resolves the same wallet', ver2.body.address, embedded.address);
+    const cookie2 = (ver2.res.headers.get('set-cookie') || '').split(';')[0];
+    const opened = await post(base2)('/api/trade/open', { coinId: 'calm', sizeUsd: 250, targetPct: 0.2, stopPct: 0.05 }, cookie2);
+    h.eq('the re-proven session trades on the new instance', opened.res.status, 200);
+    h.eq('the re-proven trade is an open', opened.body.record && opened.body.record.type, 'open');
+
+    await new Promise((r) => server2.close(r));
+  }
+
   return h.done();
 }
 

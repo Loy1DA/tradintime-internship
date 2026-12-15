@@ -29,12 +29,51 @@ let markets = [];
 let account = null;
 let tradeCoin = null;
 let privyAppId = null;
+// True once this page session has signed in through Privy: the SDK
+// still holds that sign-in, so the desk can re-prove itself from it
+// (see api()). A Phantom session has no such silent credential — its
+// proof can only be renewed by the wallet signing again — so this
+// flag is Privy-only by design.
+let privySessionLive = false;
 
 async function api(path, opts = {}) {
-  const res = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
+  const { _reproved, ...fetchOpts } = opts;
+  const res = await fetch(path, { headers: { 'content-type': 'application/json' }, ...fetchOpts });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((body.error && body.error.reason) || `HTTP ${res.status}`);
-  return body;
+  if (res.ok) return body;
+  const err = new Error((body.error && body.error.reason) || `HTTP ${res.status}`);
+  err.code = body.error && body.error.code;
+  // A gated call can outlive its server-side proof: proofs live in
+  // server memory, so a restart (every deploy is one) wipes them
+  // while this page — and its Privy session — lives on. The first
+  // gated call then dies NOT_PROVEN mid-session (Eric's live trade,
+  // 2026-12-15: signed in, ticket filled, Confirm → NOT_PROVEN after
+  // a paperwork deploy restarted the service). A Privy session
+  // re-proves itself ONCE here: the server re-verifies the Privy
+  // token and resolves the wallet from Privy's own record before it
+  // mints the fresh proof, and the retry below proceeds only when
+  // that proof names the address this session already holds.
+  if ((err.code === 'NOT_PROVEN' || err.code === 'PROOF_EXPIRED') && !_reproved && privySessionLive && !path.startsWith('/api/auth/')) {
+    if (await privyReprove()) return api(path, { ...opts, _reproved: true });
+  }
+  throw err;
+}
+
+// Re-mint this session's server proof from the live Privy sign-in.
+// Returns true only when the server issued a proof for the SAME
+// address the desk already holds — a different wallet is never
+// traded on silently; the caller then surfaces the original error
+// and the player signs in again, deliberately.
+async function privyReprove() {
+  try {
+    const privy = await privySdk();
+    const accessToken = await privy.getAccessToken();
+    if (!accessToken) return false;
+    const r = await api('/api/auth/verify', { method: 'POST', body: JSON.stringify({ provider: 'privy', accessToken }) });
+    if (address && r.address !== address) return false;
+    address = r.address;
+    return true;
+  } catch (_) { return false; }
 }
 
 // ---------- base58 (for the signature Phantom returns) ----------
@@ -164,6 +203,7 @@ async function privyLogin() {
   if (!accessToken) throw new Error('Privy did not return an access token');
   const r = await api('/api/auth/verify', { method: 'POST', body: JSON.stringify({ provider: 'privy', accessToken }) });
   address = r.address;
+  privySessionLive = true; // this page session can re-prove itself (see api())
   $('privy-box').classList.add('hidden');
   await refresh();
 }
@@ -406,7 +446,7 @@ function privyAlert(e) {
 }
 $('privy-send').addEventListener('click', () => privySendCode().catch(privyAlert));
 $('privy-login').addEventListener('click', () => privyLogin().catch(privyAlert));
-$('logout-btn').addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); address = null; account = null; renderAuth(); $('markets').textContent = 'Sign in to load the desk.'; $('wallet-panel').innerHTML = ''; $('standing').innerHTML = ''; $('grade-box').innerHTML = ''; });
+$('logout-btn').addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); address = null; account = null; privySessionLive = false; renderAuth(); $('markets').textContent = 'Sign in to load the desk.'; $('wallet-panel').innerHTML = ''; $('standing').innerHTML = ''; $('grade-box').innerHTML = ''; });
 $('tm-cancel').addEventListener('click', () => $('trade-modal').classList.add('hidden'));
 $('tm-confirm').addEventListener('click', async () => {
   const sizeUsd = Number($('tm-size').value);

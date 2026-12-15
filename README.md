@@ -37,7 +37,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 704 checks, all must pass, no live API key needed
+npm test                    # 734 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -232,10 +232,10 @@ endpoint works keyless.
 ## Tests
 
 ```bash
-npm test                  # 704 checks, all must pass, NO live API key needed
+npm test                  # 734 checks, all must pass, NO live API key needed
 ```
 
-Fourteen suites (plain Node, zero dependencies, every check
+Fifteen suites (plain Node, zero dependencies, every check
 named): `auth` (challenge/verify/session, every failure code, replay and
 expiry, the unconfigured-Privy stub), `trades` (execution and cash math, frozen
 snapshots, append-only records, persistence, the HTTP wiring end to end),
@@ -255,6 +255,12 @@ stub Privy clients: a returning user creates nothing, a first-timer
 creates exactly one Solana wallet, an embedded Ethereum account is
 handed to the creation call, and a failed creation surfaces as a
 human sign-in message),
+`proof-recovery` (a server restart wipes the in-memory proofs
+mid-page: the desk re-proves once from the live Privy session and
+the trade lands exactly once; a re-proof that resolves a different
+wallet is never traded on; a Phantom session is not silently
+renewed; and proof failures carry human reasons, never the raw
+code),
 and `market-chain` (the provider chain against mocked lanes: walk
 order, failover on error and on timeout, provenance labels, the
 thin-liquidity advisory flag, identity gating against same-ticker
@@ -451,6 +457,19 @@ the suite. The browser-side flow was click-tested live on 15 Dec 2026,
 end to end: the email code was accepted, the embedded Solana wallet
 was created on first login, and Eric signed in at the desk — the same
 live pass that first exercised the Helius wallet lane.
+
+Session proofs live in server memory, so a restart (every deploy is
+one) ends them — later that same morning, a paperwork deploy did
+exactly that between Eric's sign-in and his first trade, and the
+trade died with a raw NOT_PROVEN. The desk now recovers in-page: a
+proof-gated call that meets a dead proof re-verifies once from the
+live Privy session (the server re-checks the Privy token and
+re-resolves the wallet before minting the fresh proof, and the
+retry proceeds only when that proof names the address the session
+already held), and any proof failure that still surfaces reads as
+a human sentence, never the raw code. Covered by
+`test/proof-recovery.test.js` and the restart case in
+`test/privy.test.js`.
 
 ## What remains for later milestones
 

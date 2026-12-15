@@ -83,6 +83,29 @@ async function run() {
     h.eq('expired proof reads as no session', world.proofs.session(r.token), null);
   }
 
+  // ---- proof failures speak human -----------------------------------------
+  // The reason is what the desk alerts. A raw "NOT_PROVEN" there read
+  // as a crash to the player whose proof died mid-session (Eric's
+  // live trade, 2026-12-15 — a deploy restarted the server between
+  // his sign-in and his first trade, wiping this in-memory store).
+  {
+    const world = makeWorld();
+    let err = null;
+    try { world.proofs.check('no-such-token'); } catch (e) { err = e; }
+    h.eq('unknown proof keeps the NOT_PROVEN code', err && err.code, 'NOT_PROVEN');
+    h.eq('unknown proof carries a human reason, not the raw code', err && err.reason,
+      'Your wallet proof was not found — sign in again to keep trading.');
+    const w = makeWallet();
+    const { message } = world.proofs.issueChallenge(w.address, 'test');
+    const r = world.proofs.verify({ address: w.address, message, signature: w.sign(message) });
+    world.advance(24 * 60 * 60 * 1000 + 1);
+    err = null;
+    try { world.proofs.check(r.token); } catch (e) { err = e; }
+    h.eq('expired proof keeps the PROOF_EXPIRED code', err && err.code, 'PROOF_EXPIRED');
+    h.eq('expired proof carries the human expiry sentence', err && err.reason,
+      'Your wallet proof expired — sign in again to keep trading.');
+  }
+
   // ---- provider layer: phantom works, privy is an honest stub ---------------
   {
     const world = makeWorld();
