@@ -413,8 +413,10 @@ How it works:
 - The token names the user (DID), not the wallet, and the browser is
   never trusted to name its own address — so the embedded Solana wallet
   is resolved server-side from Privy's REST API
-  (`GET /api/v1/users/<did>` → `linked_accounts`, embedded Solana
-  wallet preferred). That one call needs the app secret as Basic auth.
+  (`GET https://api.privy.io/v1/users/<did>` → `linked_accounts`,
+  embedded Solana wallet preferred). That one call needs the app
+  secret as Basic auth (plus the `privy-app-id` header); if Privy
+  answers non-OK, the error Eric sees names Privy's HTTP status.
 
 **What Eric still must do — at deploy time only:** set
 `PRIVY_APP_SECRET` in the server environment (the host's env settings,

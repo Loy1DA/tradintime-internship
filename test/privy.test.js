@@ -59,7 +59,7 @@ function mockPrivyFetch({ jwks, user }) {
   const fetchImpl = async (url, opts = {}) => {
     calls.push({ url: String(url), opts });
     if (String(url).endsWith('/jwks.json')) return { ok: true, status: 200, json: async () => jwks };
-    if (String(url).includes('/api/v1/users/')) return { ok: true, status: 200, json: async () => user };
+    if (String(url).includes('/v1/users/')) return { ok: true, status: 200, json: async () => user };
     return { ok: false, status: 404, json: async () => ({}) };
   };
   return { fetchImpl, calls };
@@ -97,7 +97,9 @@ async function run() {
     const v = createPrivyVerifier({ appId: APP_ID, appSecret: DUMMY_SECRET, fetchImpl, now });
     const addr = await v.resolveSolanaAddress(DID);
     h.eq('resolution picks the embedded Solana wallet', addr, embedded.address);
-    const userCall = calls.find((c) => c.url.includes('/api/v1/users/'));
+    const userCall = calls.find((c) => c.url.includes('/v1/users/'));
+    h.check('user lookup uses the documented api.privy.io URL',
+      Boolean(userCall) && userCall.url.startsWith('https://api.privy.io/v1/users/'));
     h.check('user lookup sends the app id header', Boolean(userCall) && userCall.opts.headers['privy-app-id'] === APP_ID);
     const auth = userCall && userCall.opts.headers.authorization;
     h.eq('user lookup basic-auths as app id + configured secret',
@@ -109,6 +111,26 @@ async function run() {
 
     const v3 = createPrivyVerifier({ appId: APP_ID, appSecret: null, fetchImpl, now });
     await h.throws('no secret in config fails closed', () => v3.resolveSolanaAddress(DID), 'PROVIDER_NOT_CONFIGURED');
+
+    // A non-OK Privy answer surfaces its HTTP status in the reason, so a
+    // wrong secret value (401) is distinguishable from a missing user
+    // (404) or a Privy-side failure (5xx) in the alert Eric sees.
+    const denied = async (url) => (String(url).includes('/v1/users/')
+      ? { ok: false, status: 401, json: async () => ({ error: 'Invalid app ID or app secret.' }) }
+      : { ok: false, status: 404, json: async () => ({}) });
+    const v4 = createPrivyVerifier({ appId: APP_ID, appSecret: DUMMY_SECRET, fetchImpl: denied, now });
+    let deniedErr = null;
+    try { await v4.resolveSolanaAddress(DID); } catch (err) { deniedErr = err; }
+    h.check('Privy 401 on the user lookup is an upstream error', Boolean(deniedErr) && deniedErr.code === 'UPSTREAM_ERROR');
+    h.eq('the reason names the Privy status', deniedErr && deniedErr.message,
+      'could not load the Privy user record (Privy answered 401)');
+
+    const unreachable = async () => { throw new Error('socket hang up'); };
+    const v5 = createPrivyVerifier({ appId: APP_ID, appSecret: DUMMY_SECRET, fetchImpl: unreachable, now });
+    let downErr = null;
+    try { await v5.resolveSolanaAddress(DID); } catch (err) { downErr = err; }
+    h.eq('a network failure keeps the status-less reason', downErr && downErr.message,
+      'could not load the Privy user record');
   }
 
   // ---- provider + registry ------------------------------------------------------
