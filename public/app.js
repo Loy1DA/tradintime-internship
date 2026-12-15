@@ -109,6 +109,7 @@ async function refresh() {
   renderAccount(); renderMarkets(); renderNotebook(); renderWallet(); renderClosed();
   renderSeasonBanner();
   renderOrders();
+  renderAlerts();
 }
 
 /**
@@ -165,6 +166,7 @@ function renderAuth() {
   $('logout-btn').classList.toggle('hidden', !address);
   $('account-panel').classList.toggle('hidden', !address);
   $('orders-panel').classList.toggle('hidden', !address);
+  $('alerts-panel').classList.toggle('hidden', !address);
   $('mirror-panel').classList.toggle('hidden', !address);
   $('wallet-section').classList.toggle('hidden', !address);
   $('notebook-panel').classList.toggle('hidden', !address);
@@ -339,6 +341,8 @@ async function renderWallet() {
 }
 
 let marketQuery = '';
+let watchlist = [];
+let watchOnly = false;
 // The markets card has three faces: the list (default), the launch
 // wire (the toggle), and one token's detail (a row tap). The detail
 // is a sub-view, never a dead end — the back button is part of its
@@ -655,9 +659,10 @@ function renderMarkets() {
   const inLaunches = marketMode === 'launches';
   const source = inLaunches ? launchRows : markets;
   const q = marketQuery.trim().toLowerCase();
-  const shown = (!inLaunches && q)
+  let shown = (!inLaunches && q)
     ? source.filter((c) => String(c.name).toLowerCase().includes(q) || String(c.symbol).toLowerCase().includes(q) || String(c.id).toLowerCase() === q)
     : source;
+  if (watchOnly && !inLaunches) shown = shown.filter((c) => watchlist.includes(c.id));
   const page = shown.slice(0, RENDER_LIMIT);
   $('market-count').textContent = inLaunches
     ? `${shown.length} new launches on the wire`
@@ -669,11 +674,25 @@ function renderMarkets() {
     <td class="${(c.price_change_percentage_24h || 0) >= 0 ? 'pos' : 'neg'}">${fmtPct(c.price_change_percentage_24h)}</td>
     <td class="muted">${esc(c.source || '—')}</td>
     <td>${c.risk ? `<span class="${RISK_CLASS[c.risk.band] || 'muted'}">${esc(riskBadgeText(c.risk))}</span>` : '<span class="muted">—</span>'}${c.security ? `<br><span class="muted">${esc(goplusSummaryText(c.security))}</span>` : ''}</td>
-    <td>${c.viewOnly ? `<span class="muted" title="${esc(c.viewOnlyReason || '')}">View only</span>` : `<button data-buy="${esc(c.id)}">Buy</button>`}</td></tr>`).join('')}</table>`
+    <td>${c.viewOnly ? `<span class="muted" title="${esc(c.viewOnlyReason || '')}">View only</span>` : `<button data-buy="${esc(c.id)}">Buy</button>`} <button data-watch="${esc(c.id)}" title="Star this token">${watchlist.includes(c.id) ? '★' : '☆'}</button></td></tr>`).join('')}</table>`
     : (inLaunches ? '<p class="muted">The launch wire is quiet right now.</p>' : '<p class="muted">No tokens match that search.</p>');
   for (const b of document.querySelectorAll('[data-buy]')) b.addEventListener('click', () => openTradeBox(b.dataset.buy));
   for (const b of document.querySelectorAll('[data-detail]')) b.addEventListener('click', () => showTokenDetail(b.dataset.detail));
+  for (const b of document.querySelectorAll('[data-watch]')) b.addEventListener('click', async () => {
+    try {
+      const r = await api('/api/watchlist', { method: 'POST', body: JSON.stringify({ coinId: b.dataset.watch }) });
+      watchlist = r.watchlist || [];
+      renderMarkets();
+    } catch (e) { alert(e.message); }
+  });
 }
+
+$('watch-toggle').addEventListener('click', () => {
+  watchOnly = !watchOnly;
+  $('watch-toggle').setAttribute('aria-expanded', String(watchOnly));
+  $('watch-toggle').classList.toggle('chip-on', watchOnly);
+  if (address) renderMarkets();
+});
 
 function openTradeBox(coinId) {
   tradeCoin = markets.find((m) => m.id === coinId);
@@ -1003,6 +1022,74 @@ $('dca-create').addEventListener('click', async () => {
     });
     await renderOrders();
   } catch (e) { alert(e.message); }
+});
+
+// ---- Watchlist & alerts (baseline block 4) ----
+// Rules and the fired feed live server-side; the engine sweeps
+// prices on the poller and delivers in-app always, webhook /
+// Telegram only where they are actually configured — the panel
+// labels each channel with its real state.
+async function renderAlerts() {
+  if (!address) return;
+  const coinOptions = markets.filter((m) => !m.viewOnly)
+    .map((m) => `<option value="${esc(m.id)}">${esc(m.name)} (${esc(String(m.symbol || '').toUpperCase())})</option>`).join('');
+  const sel = $('al-coin');
+  if (sel) { const keep = sel.value; sel.innerHTML = coinOptions; if (keep) sel.value = keep; }
+  let data;
+  try { data = await api('/api/alerts'); } catch { return; }
+  watchlist = data.watchlist || [];
+  const rules = data.alerts || [];
+  $('alerts-list').innerHTML = rules.length ? `<table><tr><th>Kind</th><th>Token</th><th>Terms</th><th>Last fired</th><th></th></tr>${rules.map((r) => `
+    <tr><td>${esc(r.kind)}</td><td>${esc(r.coinId || 'your wallet')}</td>
+    <td>${r.kind === 'price-move' ? `${r.pct}% in ${Math.round(r.windowMs / 60000)}m (${esc(r.direction)})` : r.kind === 'price-cross' ? `${esc(r.direction)} ${fmtUsd(r.targetPrice)}` : 'new transactions'}</td>
+    <td>${r.lastFiredAt ? esc(new Date(r.lastFiredAt).toLocaleString()) : '<span class="muted">never</span>'}</td>
+    <td><button data-del-alert="${esc(r.id)}">Delete</button></td></tr>`).join('')}</table>`
+    : '<p class="muted">No alerts set.</p>';
+  const feed = data.feed || [];
+  $('alerts-feed').innerHTML = feed.length ? feed.map((f) => `
+    <p class="${f.read ? 'muted' : 'flag'}">${esc(f.text)} <span class="muted">· ${esc(new Date(f.ts).toLocaleString())} · via ${(f.deliveredVia || ['in-app']).map(esc).join(', ')}</span></p>`).join('')
+    : '<p class="muted">Nothing has fired yet.</p>';
+  const settings = data.settings || {};
+  if (document.activeElement !== $('al-webhook')) $('al-webhook').value = settings.webhookUrl || '';
+  if (document.activeElement !== $('al-chatid')) $('al-chatid').value = settings.telegramChatId || '';
+  $('al-telegram-state').textContent = data.telegramConfigured ? '(bot token is set on the server)' : '(no bot token on the server — webhook only)';
+  for (const b of document.querySelectorAll('[data-del-alert]')) {
+    b.addEventListener('click', async () => {
+      try { await api('/api/alerts/delete', { method: 'POST', body: JSON.stringify({ alertId: b.dataset.delAlert }) }); await renderAlerts(); }
+      catch (e) { alert(e.message); }
+    });
+  }
+}
+
+$('al-create').addEventListener('click', async () => {
+  const kind = $('al-kind').value;
+  const body = { kind, coinId: $('al-coin').value };
+  if (kind === 'price-move') {
+    body.pct = Number($('al-pct').value);
+    body.windowMinutes = Number($('al-window').value);
+    body.direction = ['up', 'down', 'any'].includes($('al-direction').value) ? $('al-direction').value : 'any';
+  }
+  if (kind === 'price-cross') {
+    body.targetPrice = Number($('al-target').value);
+    body.direction = ['above', 'below'].includes($('al-direction').value) ? $('al-direction').value : 'above';
+  }
+  try {
+    await api('/api/alerts', { method: 'POST', body: JSON.stringify(body) });
+    await renderAlerts();
+  } catch (e) { alert(e.message); }
+});
+$('al-save-settings').addEventListener('click', async () => {
+  try {
+    await api('/api/alerts/settings', {
+      method: 'POST',
+      body: JSON.stringify({ webhookUrl: $('al-webhook').value.trim() || null, telegramChatId: $('al-chatid').value.trim() || null }),
+    });
+    await renderAlerts();
+  } catch (e) { alert(e.message); }
+});
+$('al-read').addEventListener('click', async () => {
+  try { await api('/api/alerts/read', { method: 'POST', body: '{}' }); await renderAlerts(); }
+  catch (e) { alert(e.message); }
 });
 
 // ---- The Wallet Mirror: the placement read, at the table ----

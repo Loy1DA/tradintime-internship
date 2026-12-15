@@ -96,6 +96,7 @@ const { createMarketData } = require('./lib/marketdata');
 const { createDesk } = require('./lib/desk');
 const { createInternship } = require('./lib/internship');
 const { createPlanEngine } = require('./lib/orders');
+const { createAlertEngine } = require('./lib/alerts');
 const { createSeasonGate } = require('./lib/season');
 const { createMirror } = require('./lib/wallet/mirror');
 const { createAccessGate } = require('./lib/access');
@@ -210,13 +211,16 @@ function buildApp({
   const internship = createInternship({ store, desk, now, season: seasonGate });
   const wallet = createWalletData({ ...resolveWalletDataConfig(walletData), now });
   const mirror = createMirror({ wallet, now });
+  // Watchlist + alerts (lib/alerts.js): poller-based, swept by the
+  // same production interval as the plan engine.
+  const alerts = createAlertEngine({ store, market, wallet, now });
   const safetyLane = safety || createSafetyLanes({ now });
   // State backups (lib/backups.js): the store already took its boot
   // snapshot inside createStore; this scheduler adds the hourly and
   // daily rotations. It is only STARTED by the main entrypoint —
   // tests build apps freely without arming timers.
   const backups = dataFile ? createBackupScheduler({ file: dataFile, now }) : null;
-  return { proofs, providers, store, market, desk, internship, wallet, mirror, season: seasonGate, safety: safetyLane, orders, dataFile, backups };
+  return { proofs, providers, store, market, desk, internship, wallet, mirror, season: seasonGate, safety: safetyLane, orders, alerts, dataFile, backups };
 }
 
 function readCookie(req, name) {
@@ -588,6 +592,48 @@ function createServer(app) {
         const body = await readJson(req);
         const schedule = app.orders.cancelDca(address, String(body.dcaId || ''));
         return send(res, 200, { schedule });
+      }
+      if (p === '/api/alerts' && req.method === 'GET') {
+        const address = gate(req, res); if (!address) return;
+        const account = app.store.accountFor(address);
+        return send(res, 200, {
+          watchlist: account.watchlist,
+          alerts: account.alerts,
+          feed: account.alertFeed,
+          settings: account.alertSettings,
+          // Whether the server can deliver to Telegram at all —
+          // the client labels the channel honestly either way.
+          telegramConfigured: app.alerts.telegramConfigured(),
+        });
+      }
+      if (p === '/api/watchlist' && req.method === 'POST') {
+        const address = gate(req, res); if (!address) return;
+        const body = await readJson(req);
+        const watchlist = app.alerts.toggleWatch(address, String(body.coinId || ''));
+        return send(res, 200, { watchlist });
+      }
+      if (p === '/api/alerts' && req.method === 'POST') {
+        const address = gate(req, res); if (!address) return;
+        const body = await readJson(req);
+        const alert = app.alerts.createAlert(address, body);
+        return send(res, 200, { alert });
+      }
+      if (p === '/api/alerts/delete' && req.method === 'POST') {
+        const address = gate(req, res); if (!address) return;
+        const body = await readJson(req);
+        const removed = app.alerts.deleteAlert(address, String(body.alertId || ''));
+        return send(res, 200, { removed: removed.id });
+      }
+      if (p === '/api/alerts/settings' && req.method === 'POST') {
+        const address = gate(req, res); if (!address) return;
+        const body = await readJson(req);
+        const settings = app.alerts.setSettings(address, body);
+        return send(res, 200, { settings });
+      }
+      if (p === '/api/alerts/read' && req.method === 'POST') {
+        const address = gate(req, res); if (!address) return;
+        const feed = app.alerts.markFeedRead(address);
+        return send(res, 200, { feed });
       }
       if (p === '/api/trade/close' && req.method === 'POST') {
         const address = gate(req, res); if (!address) return;

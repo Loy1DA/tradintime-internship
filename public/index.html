@@ -1492,6 +1492,7 @@
               <div class="row">
                 <button id="cooking-toggle" type="button" aria-expanded="false">What's Cooking</button>
                 <button id="launches-toggle" type="button" aria-expanded="false">New launches</button>
+                <button id="watch-toggle" type="button" aria-expanded="false">★ Watchlist only</button>
               </div>
               <div id="desk-cooking" class="hidden"></div>
               <div id="markets-wrap">
@@ -1537,6 +1538,46 @@
                   <button id="dca-create" type="button">Start DCA</button>
                 </div>
                 <div id="dca-list"><p class="muted">No schedules yet.</p></div>
+              </div>
+            </section>
+
+            <section id="alerts-panel" class="card hidden">
+              <h3>Watchlist &amp; alerts <span class="muted">(the desk taps your shoulder)</span></h3>
+              <div id="alerts-body">
+                <h4>New alert</h4>
+                <div class="row">
+                  <label>Token <select id="al-coin"></select></label>
+                  <label>Kind
+                    <select id="al-kind">
+                      <option value="price-move">Price move % in a window</option>
+                      <option value="price-cross">Price crosses a level</option>
+                      <option value="wallet-activity">My wallet makes a transaction</option>
+                    </select>
+                  </label>
+                  <label>Move % <input id="al-pct" type="number" min="0" step="any" value="10"></label>
+                  <label>Window (min) <input id="al-window" type="number" min="1" max="1440" step="1" value="60"></label>
+                  <label>Level ($) <input id="al-target" type="number" min="0" step="any" placeholder="for crosses"></label>
+                  <label>Direction
+                    <select id="al-direction">
+                      <option value="any">any</option>
+                      <option value="up">up</option>
+                      <option value="down">down</option>
+                      <option value="above">above</option>
+                      <option value="below">below</option>
+                    </select>
+                  </label>
+                  <button id="al-create" type="button">Set alert</button>
+                </div>
+                <div id="alerts-list"><p class="muted">No alerts set.</p></div>
+                <h4>Delivery</h4>
+                <p class="muted">In-app is always on — fired alerts land in the feed below. Add a webhook URL and the same alert is POSTed there too (the payload carries a Telegram-ready text field). Telegram direct delivery needs the server's bot token <span id="al-telegram-state"></span> plus your chat id.</p>
+                <div class="row">
+                  <label>Webhook URL <input id="al-webhook" type="url" placeholder="https://…"></label>
+                  <label>Telegram chat id <input id="al-chatid" type="text" placeholder="optional"></label>
+                  <button id="al-save-settings" type="button">Save delivery</button>
+                </div>
+                <h4>Alert feed <button id="al-read" type="button">Mark all read</button></h4>
+                <div id="alerts-feed"><p class="muted">Nothing has fired yet.</p></div>
               </div>
             </section>
 

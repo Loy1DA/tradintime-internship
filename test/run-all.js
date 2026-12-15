@@ -23,6 +23,7 @@ const suites = [
   require('./access-gate.test'),
   require('./surface.test'),
   require('./orders.test'),
+  require('./alerts.test'),
 ];
 
 (async () => {
