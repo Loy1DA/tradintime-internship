@@ -106,6 +106,59 @@ async function run() {
     h.eq('a winning close arms no revenge', byId(open(stubAccount([{ ...win, ts: T0 - 5 * 60_000 }]), {}), 'revenge-rebuy').length, 0);
   }
 
+  // ---- revenge rebuy, ACROSS coins (Audit52 P1-5) ---------------------------------------------------
+  {
+    const lossA = { type: 'close', coinId: 'aaa', symbol: 'AAA', ts: T0 - 5 * 60_000, pnl: -40, entrySizeUsd: 200, fullExit: true, attempt: 1 };
+    const cross = open(stubAccount([lossA]), { sizeUsd: 200 });
+    h.eq('a same-size re-entry in a different coin fires revenge', byId(cross, 'revenge-rebuy').length, 1);
+    h.eq('the evidence marks it cross-coin', byId(cross, 'revenge-rebuy')[0].evidence.crossCoin, true);
+    h.eq('and names the coin that wounded', byId(cross, 'revenge-rebuy')[0].evidence.closedCoinId, 'aaa');
+    const bigger = open(stubAccount([lossA]), { sizeUsd: 400 });
+    h.eq('double the size is a different trade, not revenge', byId(bigger, 'revenge-rebuy').length, 0);
+    const smaller = open(stubAccount([lossA]), { sizeUsd: 100 });
+    h.eq('half the size is not revenge either', byId(smaller, 'revenge-rebuy').length, 0);
+    const winA = { ...lossA, pnl: 40 };
+    h.eq('a winning close in another coin arms nothing', byId(open(stubAccount([winA]), { sizeUsd: 200 }), 'revenge-rebuy').length, 0);
+    const old = { ...lossA, ts: T0 - 31 * 60_000 };
+    h.eq('outside the window, cross-coin is silent', byId(open(stubAccount([old]), { sizeUsd: 200 }), 'revenge-rebuy').length, 0);
+  }
+
+  // ---- revenge severity is capped when the clock steps back (Audit52 P1-9) ---------------------------
+  {
+    const futureLoss = { type: 'close', coinId: 'tok', ts: T0 + 20 * 60_000, pnl: -40, entrySizeUsd: 200, fullExit: true, attempt: 1 };
+    const f = open(stubAccount([futureLoss]), {});
+    h.eq('a future-stamped loss still fires revenge', byId(f, 'revenge-rebuy').length, 1);
+    h.eq('but its points cap at the 5-point maximum (was 8.33)', byId(f, 'revenge-rebuy')[0].points, 5);
+    h.eq('and severity caps at 1', byId(f, 'revenge-rebuy')[0].severity, 1);
+  }
+
+  // ---- oversized measures the position AFTER the add (Audit52 P1-6) ----------------------------------
+  {
+    const holding = { coinId: 'tok', qty: 15, entryPrice: 100, plan: null, lots: [], events: [] }; // $1,500 = 15% held
+    const add = open(stubAccount([], [holding]), { sizeUsd: 1000 }); // +10% → 25% combined
+    h.eq('a 10% add onto a 15% holding fires oversized', byId(add, 'oversized').length, 1);
+    h.eq('the evidence carries the held value', byId(add, 'oversized')[0].evidence.positionValueUsd, 1500);
+    const small = open(stubAccount([], [holding]), { sizeUsd: 400 }); // +4% → 19% combined
+    h.eq('a small add staying under the line is silent', byId(small, 'oversized').length, 0);
+    // Five 19% opens sail under the old per-open line; the fifth lands at 95%.
+    const loaded = { coinId: 'tok', qty: 76, entryPrice: 100, plan: null, lots: [], events: [] }; // $7,600 = 76%
+    const fifth = open(stubAccount([], [loaded]), { sizeUsd: 1900 });
+    h.eq('the split-position build-up fires at the combined share', byId(fifth, 'oversized').length, 1);
+    h.approx('and the share reads 95%', byId(fifth, 'oversized')[0].evidence.sharePct, 95, 0.01);
+  }
+
+  // ---- no stop is NOT cheaper than an honest stop (Audit52 P1-7) --------------------------------------
+  {
+    const unstopped = open(stubAccount(), { plan: { targetPct: 0.2, stopPct: null } });
+    h.eq('an unstopped plan draws the risk-band finding', byId(unstopped, 'risk-band').length, 1);
+    h.eq('judged reckless', byId(unstopped, 'risk-band')[0].evidence.band, 'reckless');
+    h.eq('marked unstopped', byId(unstopped, 'risk-band')[0].evidence.unstopped, true);
+    const honest = open(stubAccount(), { sizeUsd: 1000, plan: { targetPct: 0.2, stopPct: 0.3 } }); // a stated 3% risk
+    h.eq('an honest reckless stop costs the same 4 points', byId(honest, 'risk-band')[0].points, byId(unstopped, 'risk-band')[0].points);
+    const trailed = open(stubAccount(), { plan: { targetPct: 0.2, stopPct: null, trailingStopPct: 0.1 } });
+    h.eq('a trailing stop is a stop — no unstopped finding', byId(trailed, 'risk-band').length, 0);
+  }
+
   // ---- rapid re-entry: non-loss full closes only, partials never arm it ---------------------------
   {
     const full = { type: 'close', coinId: 'tok', ts: T0 - 2 * 60_000, pnl: 10, entrySizeUsd: 100, fullExit: true, attempt: 1 };

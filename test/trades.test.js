@@ -11,6 +11,43 @@ const { buildApp, createServer } = require('../server');
 async function run() {
   const h = createHarness('trades');
 
+  // ---- plan inputs: refused, never coerced (Audit52 P1-14 + P1-7 floors) -------------------
+  {
+    const world = makeWorld();
+    const addr = signIn(world, makeWallet());
+    calmCoin(world, 'calm');
+    const np = world.desk.normalizePlan;
+    await h.throws('a non-numeric target is refused, not dropped', () => np({ targetPct: 'soon' }), 'INVALID_TRADE');
+    await h.throws('a NaN stop is refused, not dropped', () => np({ stopPct: NaN }), 'INVALID_TRADE');
+    await h.throws('an object stop is refused, not flipped', () => np({ stopPct: { pct: 5 } }), 'INVALID_TRADE');
+    await h.throws('a boolean target is refused', () => np({ targetPct: true }), 'INVALID_TRADE');
+    await h.throws('an empty-string stop is refused', () => np({ stopPct: '' }), 'INVALID_TRADE');
+    await h.throws('a 1e-9 target is refused at the 1% floor', () => np({ targetPct: 1e-9 }), 'INVALID_TRADE');
+    await h.throws('a 0.1% stop is refused at the 1% floor', () => np({ stopPct: 0.001 }), 'INVALID_TRADE');
+    await h.throws('a 0.1% trailing stop is refused at the floor', () => np({ trailingStopPct: 0.001 }), 'INVALID_TRADE');
+    h.eq('a 1% target stands', np({ targetPct: 0.01 }).targetPct, 0.01);
+    h.eq('a 1% stop stands', np({ stopPct: 0.01 }).stopPct, -0.01);
+    h.eq('an ordinary plan is untouched', np({ targetPct: 0.2, stopPct: 0.05 }).stopPct, -0.05);
+    await h.throws('a bad plan refuses the open itself', () =>
+      world.desk.openTrade(addr, { coinId: 'calm', sizeUsd: 100, targetPct: 'soon' }), 'INVALID_TRADE');
+    h.eq('and no position was opened by it', world.store.accountFor(addr).positions.length, 0);
+  }
+
+  // ---- the P&L fraction never rounds (Audit52 P1-8) ------------------------------------------
+  {
+    const world = makeWorld();
+    const addr = signIn(world, makeWallet());
+    // A dust-priced token: 100 units at $0.0001 = a $0.01 position.
+    world.market.setCoin('dust', { price: 0.0001, change24h: 0, spark: [0.0001, 0.0001, 0.0001] });
+    await world.desk.openTrade(addr, { coinId: 'dust', sizeUsd: 0.01, targetPct: 0.2, stopPct: 0.02 });
+    world.market.setPrice('dust', 0.00009); // −10%: through the 2% stop
+    const pos = world.store.accountFor(addr).positions[0];
+    const rec = await world.desk.closeTrade(addr, { positionId: pos.id, sellPct: 100 });
+    h.eq('the settled P&L is sub-cent (rounds to $0.00)', rec.pnl, 0);
+    h.eq('but the verdict reads the unrounded fraction: through stop', rec.planVerdict, 'through stop');
+    h.check('and the plan-ignored finding fires on it', rec.findings.some((f) => f.id === 'plan-ignored-stop'));
+  }
+
   // ---- open: cash, position, record, snapshot ------------------------------
   {
     const world = makeWorld();
