@@ -75,16 +75,18 @@ async function run() {
     h.check('the Apply panel holds NO desk and NO sign-in', !apply.includes('id="desk"') && !apply.includes('connect-btn') && !apply.includes('privy-email'));
   }
   {
-    // The UvU credit (Eric's ruling, 2026-12-16 — the judging hold
-    // lifted early): the About surface credits the Wallet Mirror to
-    // UvU Trades as a SEPARATE, standalone tool — a partner byline,
-    // never wording that makes UvU a feature of TradINTime.
+    // The UvU credit (Eric's rulings, 2026-12-16 — the judging hold
+    // lifted early; corrected the same night): TradINTime is the
+    // PARENT of UvU — the About surface credits the Wallet Mirror to
+    // UvU Trades as TradINTime's own habit-grading desk, running here
+    // under its outside name. Never the old partner framing.
     const about = sectionOf(html, 'about');
     h.check('the About panel exists', about.length > 0);
     h.check('the About panel carries the UvU byline for the Wallet Mirror',
-      about.includes('The Wallet Mirror — the placement read — is by') && about.includes('UvU Trades') && about.includes('a standalone habit-grading tool'));
-    h.check('the byline keeps UvU separate from the league', about.includes('not as part of TradINTime'));
-    h.check('the byline links out to the standalone tool', about.includes('https://paper-desk-tc1w.onrender.com/'));
+      about.includes('The Wallet Mirror — the placement read — is by') && about.includes('UvU Trades') && about.includes("TradINTime's own habit-grading desk"));
+    h.check('the byline names UvU as TradINTime\'s own desk under its outside name',
+      about.includes('running here under its outside name') && !about.includes("a partner's instrument") && !about.includes('not as part of TradINTime'));
+    h.check('the byline links out to the UvU desk', about.includes('https://paper-desk-tc1w.onrender.com/'));
   }
   {
     // The desk exists in exactly one place: the INtUrNvIeW panel.
