@@ -33,6 +33,7 @@ const suites = [
   require('./lanes.test'),
   require('./price-index.test'),
   require('./preseason-creation.test'),
+  require('./newswire.test'),
 ];
 
 (async () => {

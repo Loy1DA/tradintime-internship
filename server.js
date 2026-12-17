@@ -130,6 +130,7 @@ const { createSolSnifferLane } = require('./lib/market/solsniffer');
 const { createCieloLane } = require('./lib/market/cielo');
 const { createBinanceLane } = require('./lib/market/binance');
 const { createPhoenixLane } = require('./lib/market/phoenix');
+const { createNewsWire } = require('./lib/newswire');
 const { createSeasonGate, PRESEASON_CREATION_MESSAGE, resolveCycleDays, CYCLE_DAYS } = require('./lib/season');
 const { createMirror } = require('./lib/wallet/mirror');
 const { createAccessGate } = require('./lib/access');
@@ -257,6 +258,7 @@ function buildApp({
   safety = null,
   season = null,
   fearGreed = null,
+  newswire = null,
 } = {}) {
   const proofs = createProofStore({ now });
   const providers = createWalletProviders({ proofStore: proofs, enabled: walletProviders, privy: resolvePrivyConfig(privy), now });
@@ -300,6 +302,10 @@ function buildApp({
   // prices nothing and joins no chain; it is a perp-market read,
   // labeled as the venue it came from.
   const phoenix = createPhoenixLane({ now });
+  // The publisher wire (WS2): CoinDesk, Cointelegraph, Decrypt,
+  // The Block — headlines + links only, attribution carried per
+  // item, polled server-side (see lib/newswire.js).
+  const wire = newswire || createNewsWire({ now });
   // Watchlist + alerts (lib/alerts.js): poller-based, swept by the
   // same production interval as the plan engine.
   const alerts = createAlertEngine({ store, market, wallet, now });
@@ -325,7 +331,7 @@ function buildApp({
   // tests build apps freely without arming timers.
   const backups = stateFile ? createBackupScheduler({ file: stateFile, now }) : null;
   const fearGreedLane = fearGreed || createFearGreed({ now });
-  return { proofs, providers, store, market, desk, internship, wallet, mirror, solsniffer, cielo, binance, phoenix, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
+  return { proofs, providers, store, market, desk, internship, wallet, mirror, solsniffer, cielo, binance, phoenix, newswire: wire, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
 }
 
 function readCookie(req, name) {
@@ -724,6 +730,18 @@ function createServer(app) {
         return send(res, 200, await app.phoenix.perpSnapshot('SOL'));
       }
 
+      if (p === '/api/news/wire' && req.method === 'GET') {
+        // The publisher wire (WS2): headlines + links from the
+        // four publishers, each item carrying its source.
+        // Public like the markets. Article bodies are never
+        // fetched into the payload — the parser does not even
+        // extract them (see lib/newswire.js).
+        if (!app.newswire || typeof app.newswire.read !== 'function') {
+          return send(res, 200, { available: false, stale: false, items: [], feeds: {}, at: null });
+        }
+        return send(res, 200, await app.newswire.read());
+      }
+
       // ---- everything below is proof-gated: the address comes from the proof ----
       if (p === '/api/account' && req.method === 'GET') {
         const address = gate(req, res); if (!address) return;
@@ -996,6 +1014,10 @@ if (require.main === module) {
     // BINANCE_LANE is off, so its /api/health entry reflects the
     // app's real egress when Eric turns it on.
     if (app.binance) app.binance.refresh().catch(() => { /* health carries the failure */ });
+    // The wire's server-side poll: refresh() is cache-gated to
+    // its ten-minute window, so the 30 s sweep polls it in
+    // effect every ten minutes without a second timer.
+    if (app.newswire) app.newswire.refresh().catch(() => { /* the wire read carries the failure */ });
   }, 30_000);
   if (sweep.unref) sweep.unref();
   process.on('SIGTERM', () => {
