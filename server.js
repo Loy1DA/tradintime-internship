@@ -684,6 +684,19 @@ function createServer(app) {
         return send(res, 200, await app.fearGreed.read());
       }
 
+      if (p === '/api/markets/conditions' && req.method === 'GET') {
+        // The market-conditions board (WS2): DefiLlama's keyless
+        // weather — TVL, stablecoin supply, DEX volume — cached
+        // an hour server-side by the lane itself. Public like the
+        // markets. A chain without the lane (fixture, subset)
+        // answers unavailable; nothing is invented.
+        const lane = app.market && app.market.defillama;
+        if (!lane || typeof lane.conditions !== 'function') {
+          return send(res, 200, { available: false, stale: false, source: 'defillama', at: null });
+        }
+        return send(res, 200, await lane.conditions());
+      }
+
       // ---- everything below is proof-gated: the address comes from the proof ----
       if (p === '/api/account' && req.method === 'GET') {
         const address = gate(req, res); if (!address) return;

@@ -16,6 +16,7 @@ const { createBirdeyeLane } = require('../lib/market/birdeye');
 const { createSolSnifferLane } = require('../lib/market/solsniffer');
 const { createCieloLane } = require('../lib/market/cielo');
 const { createChainedProvider } = require('../lib/marketdata');
+const { createDefiLlamaLane } = require('../lib/market/defillama');
 
 const MINT = 'So11111111111111111111111111111111111111112';
 
@@ -224,6 +225,86 @@ async function run() {
     h.eq('cielo: an outage reads as an honest null', await down.tokenActivity(MINT), null);
   }
 
+  // ---- DefiLlama (WS2): the keyless backup + the conditions board -------------------
+  {
+    const MINT2 = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'; // USDC
+    const routes = (url) => {
+      if (url.startsWith('https://api.llama.fi/v2/chains')) {
+        return { ok: true, json: async () => ([{ name: 'Solana', tvl: 900 }, { name: 'Ethereum', tvl: 100 }]) };
+      }
+      if (url.startsWith('https://stablecoins.llama.fi/')) {
+        return { ok: true, json: async () => ({ peggedAssets: [{ circulating: { peggedUSD: 100 } }, { circulating: { peggedUSD: 250 } }, { circulating: {} }] }) };
+      }
+      if (url.startsWith('https://api.llama.fi/overview/dexs/solana')) {
+        return { ok: true, json: async () => ({ total24h: 700, total7d: 4000 }) };
+      }
+      if (url.startsWith('https://api.llama.fi/overview/dexs')) {
+        return { ok: true, json: async () => ({ total24h: 5000, total7d: 30000, change_1d: 2.5 }) };
+      }
+      if (url.startsWith('https://coins.llama.fi/prices/current/')) {
+        return {
+          ok: true,
+          json: async () => ({
+            coins: {
+              [`solana:${MINT}`]: { price: 12.5, symbol: 'SOL', timestamp: 1700000000, confidence: 0.99 },
+              [`solana:${MINT2}`]: { price: 3, symbol: 'USDC', timestamp: 1700000000, confidence: 0.5 },
+            },
+          }),
+        };
+      }
+      throw new Error(`unexpected url ${url}`);
+    };
+    let calls = 0;
+    const counting = async (url, opts) => { calls++; return routes(url, opts); };
+    let t = 1_700_000_000_000;
+    const now = () => t;
+    const lane = createDefiLlamaLane({ fetchImpl: counting, now });
+
+    const board = await lane.conditions();
+    h.eq('defillama: the board is available', board.available, true);
+    h.eq('defillama: total TVL sums the chains', board.totalTvlUsd, 1000);
+    h.eq('defillama: Solana TVL is named', board.solanaTvlUsd, 900);
+    h.eq('defillama: stablecoin supply sums the pegged circulating', board.stablecoinSupplyUsd, 350);
+    h.eq('defillama: global DEX 24h volume', board.dexVolume24hUsd, 5000);
+    h.eq('defillama: Solana DEX 24h volume', board.solanaDexVolume24hUsd, 700);
+    const callsAfterFirst = calls;
+    await lane.conditions();
+    h.eq('defillama: the board is cached for the hour', calls, callsAfterFirst);
+    h.eq('defillama: health is on and ok after the read', lane.health().ok, true);
+
+    const prices = await lane.priceMany([
+      { id: 'wrapped-sol', mint: MINT },
+      { id: 'no-mint', mint: null },
+      { id: 'usdc', mint: MINT2 },
+    ]);
+    h.eq('defillama: the backup prices a mint', prices.get('wrapped-sol').price, 12.5);
+    h.eq('defillama: a mintless context is not its business', prices.has('no-mint'), false);
+    h.eq('defillama: a low-confidence quote is not served', prices.has('usdc'), false);
+    h.eq('defillama: its list is empty by design', (await lane.list()).length, 0);
+
+    // The backup end to end: a chain of nothing but DefiLlama
+    // still prices a mint the other lanes never carried.
+    const chain = createChainedProvider({ providers: ['defillama'], fetchImpl: routes, now });
+    const coin = await chain.getCoin(MINT);
+    h.eq('defillama: the chain prices the mint from the backup', coin && coin.current_price, 12.5);
+    h.eq('defillama: and labels it honestly', coin && coin.source, 'defillama');
+    h.eq('defillama: the chain health names the lane', chain.health().defillama.ok, true);
+
+    // Outage honesty, fear-and-greed semantics.
+    let down = false;
+    const flaky = async (url, opts) => { if (down) throw new Error('llama down'); return routes(url, opts); };
+    const lane2 = createDefiLlamaLane({ fetchImpl: flaky, now, cacheMs: 1000 });
+    await lane2.conditions();
+    t += 2000; down = true;
+    const stale = await lane2.conditions();
+    h.eq('defillama: a failed refresh serves the last board, labeled stale', stale.stale, true);
+    h.eq('defillama: …with its numbers intact', stale.totalTvlUsd, 1000);
+    const lane3 = createDefiLlamaLane({ fetchImpl: async () => { throw new Error('down'); }, now });
+    const never = await lane3.conditions();
+    h.eq('defillama: a board never read says unavailable', never.available, false);
+    h.eq('defillama: and its health says the last call failed', lane3.health().ok, false);
+  }
+
   // ---- Both new lanes on the health surface ---------------------------------------
   {
     const { buildApp, createServer } = require('../server');
@@ -234,6 +315,8 @@ async function run() {
       const health = await (await fetch(`http://127.0.0.1:${server.address().port}/api/health`)).json();
       h.eq('solsniffer: /api/health names the lane, off without its key', health.sources.solsniffer, 'off');
       h.eq('cielo: /api/health names the lane, off without its key', health.sources.cielo, 'off');
+      const conditions = await (await fetch(`http://127.0.0.1:${server.address().port}/api/markets/conditions`)).json();
+      h.eq('defillama: a fixture app answers the board honestly — unavailable', conditions.available, false);
     } finally {
       await new Promise((r) => server.close(r));
     }

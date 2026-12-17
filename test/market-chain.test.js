@@ -103,8 +103,8 @@ async function run() {
     // Pyth Pro and never once answered in production, so the
     // default chain walks without it. The name stays valid — a
     // deliberate opt-in can still put the lane back in the walk.
-    h.eq('the default chain is the parked chain (no pyth)',
-      JSON.stringify(PRICE_PROVIDER_DEFAULT), JSON.stringify(['jupiter', 'dexscreener', 'coingecko']));
+    h.eq('the default chain is the parked chain (no pyth; defillama rides last as the backup, WS2)',
+      JSON.stringify(PRICE_PROVIDER_DEFAULT), JSON.stringify(['jupiter', 'dexscreener', 'coingecko', 'defillama']));
     h.eq('order honored, unknown dropped, dupes dropped — pyth stays a valid opt-in',
       JSON.stringify(parsePriceProviders('pyth, coingecko ,bogus,pyth')), JSON.stringify(['pyth', 'coingecko']));
     h.eq('single-lane chain parses', JSON.stringify(parsePriceProviders('coingecko')), JSON.stringify(['coingecko']));

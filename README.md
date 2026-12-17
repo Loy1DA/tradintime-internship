@@ -37,7 +37,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 1895 checks, all must pass, no live API key needed
+npm test                    # 1915 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -176,8 +176,9 @@ Env: `PORT` (default 3100) · `COINGECKO_API_KEY` / `COINGECKO_API_PLAN`
 `PRIVY_APP_ID` (defaults to Eric's real app id; set empty to disable
 Privy) · `PRIVY_APP_SECRET` (see the Privy section — Eric sets it, it is
 never in code) · `PRICE_PROVIDERS` (the price chain's order/membership;
-default `jupiter,dexscreener,coingecko` — `pyth` stays a valid name
-but is parked, out of the default) · `JUPITER_API_KEY`
+default `jupiter,dexscreener,coingecko,defillama` — `pyth` stays a valid name
+but is parked, out of the default; `defillama` rides last as the
+keyless coins.llama.fi price backup) · `JUPITER_API_KEY`
 (optional — the Jupiter lane runs keyless without it) ·
 `HELIUS_API_KEY` / `QUICKNODE_RPC_URL` / `ALCHEMY_API_KEY` /
 `SOLANA_RPC_URL` (all optional — the wallet lane's RPC chain; the
@@ -236,7 +237,12 @@ rehearsal safe (Audit54):
 Market data is a provider chain (Workstream B, step 1): Jupiter →
 DexScreener → CoinGecko, first healthy answer wins, and every
 row the desk serves is labeled with the lane that priced it
-(`source`). Pyth is parked (2026-12-14): Pyth paywalled its Hermes
+(`source`). DefiLlama rides last (WS2, 2026-12-17): keyless —
+coins.llama.fi prices a mint only when no earlier lane could
+(a low-confidence quote is not served), and the same lane
+serves the market-conditions board at `/api/markets/conditions`
+(total + Solana TVL, stablecoin supply, DEX volume; hourly
+cache, stale labeled stale). Pyth is parked (2026-12-14): Pyth paywalled its Hermes
 API behind Pyth Pro on 2026-08-26 — restoring it is $500/month for
 three majors the chain already prices elsewhere — and the lane
 never once succeeded in production, so it is out of the default
@@ -358,7 +364,7 @@ The desk's working tools, all built on lanes the app already ran:
 ## Tests
 
 ```bash
-npm test                  # 1895 checks, all must pass, NO live API key needed
+npm test                  # 1915 checks, all must pass, NO live API key needed
 ```
 
 Thirty-two suites (plain Node, zero dependencies, every check
@@ -551,7 +557,8 @@ lib/
                            repair route in server.js. JSON file, atomic
                            write-through
   marketdata.js            the provider layer: the price chain
-                           (Jupiter → DexScreener → CoinGecko,
+                           (Jupiter → DexScreener → CoinGecko →
+                           DefiLlama as the mint-price backup,
                            first healthy answer wins, per-row source
                            labels, BTC benchmark on every payload, stub
                            on total failure), the CoinGecko provider
