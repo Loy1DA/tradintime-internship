@@ -46,4 +46,15 @@ services:
       # Never commit the value.
       - key: SITE_ACCESS_CODE
         sync: false
+      # The dry-run clock (README, "The dry-run clock"). NOT set
+      # in production: SEASON_CYCLE_DAYS stays absent (or 28) for
+      # the canon 28-day cycles. For the Dec 21–27 dry run only,
+      # set SEASON_CYCLE_DAYS=1 in the dashboard — a compressed
+      # clock automatically runs on its own state file
+      # (INTERNSHIP_DRY_RUN_DATA_FILE, or the production path
+      # with .dryrun.json appended) and its attempts are
+      # namespaced away from Cycle 1. Reset afterwards: delete
+      # SEASON_CYCLE_DAYS, redeploy, and the production state
+      # file resumes untouched; the .dryrun.json file is inert
+      # and deletable.
 

@@ -34,7 +34,18 @@
  *                               length in days (boundaries stay at
  *                               midnight ET) so a short run can cross
  *                               a boundary; UNSET = the canon 28 and
- *                               nothing changes (lib/season.js)
+ *                               nothing changes (lib/season.js). While
+ *                               it is set to a non-canon value the
+ *                               service runs on a SEPARATE state file
+ *                               (Audit54 — see INTERNSHIP_DRY_RUN_
+ *                               DATA_FILE below), never production's.
+ *       INTERNSHIP_DRY_RUN_DATA_FILE → the dry run's own state file;
+ *                               UNSET = INTERNSHIP_DATA_FILE with a
+ *                               `.dryrun.json` suffix. Production
+ *                               state is untouched either way, and
+ *                               unsetting SEASON_CYCLE_DAYS is the
+ *                               whole reset: the next deploy is back
+ *                               on the production file as it was.
  *       PRESEASON_OPERATORS   → comma-separated wallet addresses
  *                               exempt from the pre-season gate
  *                               (Eric's test accounts). UNSET = no
@@ -117,7 +128,7 @@ const { createFearGreed } = require('./lib/feargreed');
 const { createSolanaTrackerLane } = require('./lib/market/solanatracker');
 const { createSolSnifferLane } = require('./lib/market/solsniffer');
 const { createCieloLane } = require('./lib/market/cielo');
-const { createSeasonGate, PRESEASON_CREATION_MESSAGE } = require('./lib/season');
+const { createSeasonGate, PRESEASON_CREATION_MESSAGE, resolveCycleDays, CYCLE_DAYS } = require('./lib/season');
 const { createMirror } = require('./lib/wallet/mirror');
 const { createAccessGate } = require('./lib/access');
 const { createWindowLimiter } = require('./lib/ratelimit');
@@ -205,10 +216,39 @@ function createSafetyLanes({ now = () => Date.now(), fetchImpl } = {}) {
   };
 }
 
+/**
+ * Is the dry-run clock armed? SEASON_CYCLE_DAYS set to a
+ * value that resolves to something other than the canon 28.
+ * (Set-but-canon — "28", or garbage that falls back to 28 —
+ * is not a dry run: the clock it describes IS the season's.)
+ */
+function isDryRunClock() {
+  const raw = process.env.SEASON_CYCLE_DAYS;
+  return raw !== undefined && resolveCycleDays(raw) !== CYCLE_DAYS;
+}
+
+/**
+ * Which state file this process runs on (Audit54). Canon
+ * clock: INTERNSHIP_DATA_FILE, as always. Dry-run clock: a
+ * SEPARATE file — INTERNSHIP_DRY_RUN_DATA_FILE when set,
+ * else the production path with a `.dryrun.json` suffix —
+ * so a compressed-clock run can never write production
+ * state, even though it runs on the same service. The
+ * production file is not read, not written, not touched;
+ * unsetting SEASON_CYCLE_DAYS returns the service to it
+ * exactly as it was. An explicit `dataFile` from a caller
+ * (the tests) always wins over this resolution.
+ */
+function resolveDataFile() {
+  const base = process.env.INTERNSHIP_DATA_FILE || path.join(__dirname, 'data', 'state.json');
+  if (!isDryRunClock()) return base;
+  return process.env.INTERNSHIP_DRY_RUN_DATA_FILE || `${base}.dryrun.json`;
+}
+
 function buildApp({
   now = () => Date.now(),
   marketKind = null,
-  dataFile = process.env.INTERNSHIP_DATA_FILE || path.join(__dirname, 'data', 'state.json'),
+  dataFile = undefined,
   walletProviders = (process.env.WALLET_PROVIDERS || 'phantom').split(',').map((s) => s.trim()).filter(Boolean),
   privy = null,
   walletData = null,
@@ -228,7 +268,8 @@ function buildApp({
   // comes into existence through the store's one create branch, so
   // wiring the refusal there makes the creation block airtight —
   // no route, however called, can write a new account pre-season.
-  const store = createStore({ file: dataFile, now, creationGuard: (address) => seasonGate.assertCanCreate(address) });
+  const stateFile = dataFile !== undefined ? dataFile : resolveDataFile();
+  const store = createStore({ file: stateFile, now, creationGuard: (address) => seasonGate.assertCanCreate(address) });
   const market = createMarketData({ kind: marketKind || undefined, now });
   const desk = createDesk({ store, market, now, season: seasonGate });
   // The plan-execution engine (lib/orders.js): executing TP/SL,
@@ -268,9 +309,9 @@ function buildApp({
   // snapshot inside createStore; this scheduler adds the hourly and
   // daily rotations. It is only STARTED by the main entrypoint —
   // tests build apps freely without arming timers.
-  const backups = dataFile ? createBackupScheduler({ file: dataFile, now }) : null;
+  const backups = stateFile ? createBackupScheduler({ file: stateFile, now }) : null;
   const fearGreedLane = fearGreed || createFearGreed({ now });
-  return { proofs, providers, store, market, desk, internship, wallet, mirror, solsniffer, cielo, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile, backups };
+  return { proofs, providers, store, market, desk, internship, wallet, mirror, solsniffer, cielo, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
 }
 
 function readCookie(req, name) {
@@ -920,4 +961,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { buildApp, createServer, createSafetyLanes, COOKIE, DEFAULT_PRIVY_APP_ID };
+module.exports = { buildApp, createServer, createSafetyLanes, COOKIE, DEFAULT_PRIVY_APP_ID, resolveDataFile, isDryRunClock };

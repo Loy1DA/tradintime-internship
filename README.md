@@ -37,7 +37,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 1769 checks, all must pass, no live API key needed
+npm test                    # 1895 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -197,6 +197,42 @@ recent token activity; neither is set in production yet) ·
 `TELEGRAM_BOT_TOKEN` (optional — direct Telegram alert delivery, only
 when a trader also sets their chat id).
 
+### The dry-run clock (SEASON_CYCLE_DAYS)
+
+Canon is a 28-day cycle, and Cycle 1 opens Jan 4, 2027, 00:00
+America/New_York. `SEASON_CYCLE_DAYS` exists for exactly one
+job: rehearsing a full season — cycle boundaries, finalize,
+the Academy lock — inside the Dec 21–27 dry-run week. Set it
+to a small number of days (e.g. `1`) and the season gate runs
+on that compressed clock. Two isolation rules make the
+rehearsal safe (Audit54):
+
+- **Its own state file.** A compressed clock never reads or
+  writes production state. The app resolves its state file to
+  `INTERNSHIP_DRY_RUN_DATA_FILE` when that is set, otherwise to
+  `INTERNSHIP_DATA_FILE` with `.dryrun.json` appended. An
+  explicit data-file argument (tests, tooling) still wins.
+  Canon clocks — the variable unset, set to `28`, or set to
+  anything unparseable — resolve to `INTERNSHIP_DATA_FILE`
+  exactly as before.
+- **Its own attempts.** Ledger attempts are stamped with the
+  run key of the clock that wrote them (`opensAt:cycleDays`),
+  and an Academy lock counts only attempts stamped with the
+  asking clock's own key. Dry-run fails cannot lock a player
+  out of Cycle 1. (Entries written before Audit54 carry no
+  stamp; they count for the canon clock only.)
+
+**After the dry run, reset in this order:**
+
+1. Delete `SEASON_CYCLE_DAYS` from the service's environment
+   (Render dashboard → Environment) — or set it back to `28`.
+2. Redeploy / restart the service. The canon clock resumes
+   and the app opens the production state file again,
+   untouched by anything the dry run wrote.
+3. The dry-run state file (`*.dryrun.json`, or whatever
+   `INTERNSHIP_DRY_RUN_DATA_FILE` named) is now inert —
+   delete it at leisure; nothing reads it under a canon clock.
+
 Market data is a provider chain (Workstream B, step 1): Jupiter →
 DexScreener → CoinGecko, first healthy answer wins, and every
 row the desk serves is labeled with the lane that priced it
@@ -322,10 +358,10 @@ The desk's working tools, all built on lanes the app already ran:
 ## Tests
 
 ```bash
-npm test                  # 1769 checks, all must pass, NO live API key needed
+npm test                  # 1895 checks, all must pass, NO live API key needed
 ```
 
-Twenty-nine suites (plain Node, zero dependencies, every check
+Thirty-two suites (plain Node, zero dependencies, every check
 named): `auth` (challenge/verify/session, every failure code, replay and
 expiry, the unconfigured-Privy stub), `trades` (execution and cash math, frozen
 snapshots, append-only records, persistence, the HTTP wiring end to end),
@@ -450,7 +486,23 @@ Phantom or Privy — opens no account pre-season, the email flow's
 precheck stops the wallet-creation call before it is made, the
 proof stands and the Wallet Mirror still runs without an account,
 existing accounts and operators walk straight in, and creation
-resumes for everyone at the Cycle 1 instant).
+resumes for everyone at the Cycle 1 instant), and `audit54`
+(the fourth hostile re-audit's fix batch: a position still open
+at finalize is judged at its mark, so holding a −95% loser fails
+exactly like closing it — Grok's eleven-winners repro pinned
+number for number; attempts are namespaced by the clock that
+wrote them and a dry-run clock runs on its own state file, so
+the December dry run cannot Academy-lock anyone on Jan 4; the
+client identity prefers CF-Connecting-IP and the access door
+answers global pressure with escalating delay on wrong codes
+while a correct code is never refused; a coin that vanishes
+from every lane is declared dead only on sustained absence and
+a lone zero tick settles nothing; the SSRF classifier is
+completed against the full IANA special-use registries; and
+the housekeeping set — terminal automation history capped,
+negative trailing stops refused rather than flipped,
+non-string inputs refused as client errors, and the re-sit
+wipe leaving its record).
 
 ## Architecture
 

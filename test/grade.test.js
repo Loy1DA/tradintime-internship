@@ -237,8 +237,14 @@ async function run() {
     h.eq('all ten positions were marked at finalize', grade.virtualCloses, 10);
     h.check('a held loser no longer grades 100', grade.total < 100);
     h.check('the mark carries the plan-ignored finding', grade.windows[0].findings.some((f) => f.id === 'plan-ignored-stop'));
-    h.eq('virtual closes count toward NO bar: closes stay 0', grade.bars.closes.actual, 0);
-    h.eq('and realized stays what was really realized', grade.bars.realized.actual, 0);
+    h.eq('virtual closes count toward no COUNT bar: closes stay 0', grade.bars.closes.actual, 0);
+    // Audit54 P0 superseded the rest of the old pin: the
+    // realized bar now reads the marks — ten positions held
+    // at −80% of $200 are −$1,600 of the bar's number.
+    h.eq('but the realized bar reads the marks (Audit54)', grade.bars.realized.actual, -1600);
+    h.eq('of which none was banked', grade.bars.realized.closedActual, 0);
+    h.eq('and all of it is mark', grade.bars.realized.markedActual, -1600);
+    h.eq('so the realized bar fails on the holds alone', grade.bars.realized.met, false);
     const acct = world.store.accountFor(addr);
     h.eq('no close records were written by the mark', acct.trades.filter((t) => t.type === 'close').length, 0);
     h.eq('the positions themselves are untouched by grading', acct.positions.length, 10);

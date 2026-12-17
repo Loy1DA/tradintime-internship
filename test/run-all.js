@@ -23,6 +23,7 @@ const suites = [
   require('./access-gate.test'),
   require('./access-ratelimit.test'),
   require('./audit53.test'),
+  require('./audit54.test'),
   require('./surface.test'),
   require('./orders.test'),
   require('./alerts.test'),
