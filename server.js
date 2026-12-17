@@ -835,7 +835,10 @@ function createServer(app) {
       }
       if (p === '/api/internship/finalize' && req.method === 'POST') {
         const address = gate(req, res); if (!address) return;
-        return send(res, 200, { grade: app.internship.finalize(address) });
+        // Awaited: finalize takes the account lock (Audit53),
+        // so it is async now — the grade waits for any trade
+        // still in flight for this account to settle first.
+        return send(res, 200, { grade: await app.internship.finalize(address) });
       }
       if (p === '/api/internship/reenroll' && req.method === 'POST') {
         const address = gate(req, res); if (!address) return;

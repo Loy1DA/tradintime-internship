@@ -45,7 +45,7 @@ async function run() {
     const world = makeWorld();
     const addr = signIn(world, makeWallet());
     for (let i = 0; i < 10; i++) await disciplinedRound(world, addr, `calm${i}`);
-    const grade = world.internship.finalize(addr);
+    const grade = await world.internship.finalize(addr);
     h.eq('grade counts at 10 opens', grade.graded, true);
     h.eq('all five inputs hold at 20 → total 100', grade.total, 100);
     h.eq('bars met', grade.bars.met, true);
@@ -64,7 +64,7 @@ async function run() {
     const world = makeWorld();
     const addr = signIn(world, makeWallet());
     for (let i = 0; i < 10; i++) await recklessOpen(world, addr);
-    const grade = world.internship.finalize(addr);
+    const grade = await world.internship.finalize(addr);
     h.check('reckless total lands under the pass line', grade.total < 60);
     h.eq('input 1 zeroed by plan-less risk', grade.bestWindow.inputs[1], 0);
     h.eq('input 2 zeroed by FOMO', grade.bestWindow.inputs[2], 0);
@@ -79,7 +79,7 @@ async function run() {
     const world = makeWorld();
     const addr = signIn(world, makeWallet());
     for (let i = 0; i < 10; i++) await fomoRound(world, addr);
-    const grade = world.internship.finalize(addr);
+    const grade = await world.internship.finalize(addr);
     h.eq('bars are met (the trading itself worked)', grade.bars.met, true);
     h.check('total is above the pass line', grade.total >= 60);
     h.eq('but input 2 is zero', grade.bestWindow.inputs[2], 0);
@@ -92,7 +92,7 @@ async function run() {
     const world = makeWorld();
     const addr = signIn(world, makeWallet());
     for (let i = 0; i < 9; i++) await disciplinedRound(world, addr, `calm${i}`);
-    const grade = world.internship.finalize(addr);
+    const grade = await world.internship.finalize(addr);
     h.eq('9 opens: grade does not count', grade.graded, false);
     h.eq('9 opens: no best window', grade.bestWindow, null);
     h.eq('9 opens: fail', grade.passed, false);
@@ -105,7 +105,7 @@ async function run() {
     h.eq('the old records are NOT wiped', acct.trades.length, 18);
     h.eq('old records keep their attempt number', acct.trades[0].attempt, 1);
     for (let i = 0; i < 10; i++) await disciplinedRound(world, addr, `redo${i}`);
-    const grade2 = world.internship.finalize(addr);
+    const grade2 = await world.internship.finalize(addr);
     h.eq('the re-sit can pass', grade2.passed, true);
     h.eq('the passing grade is attempt 2', grade2.attempt, 2);
   }
@@ -127,7 +127,7 @@ async function run() {
       await world.desk.closeTrade(addr, { positionId: p.id, sellPct: 100 });
       world.advance(HOUR);
     }
-    const grade = world.internship.finalize(addr);
+    const grade = await world.internship.finalize(addr);
     h.eq('habit grade is perfect', grade.total, 100);
     h.eq('habit gate passes', grade.habitPass, true);
     h.eq('closes bar unmet at 4 of 5', grade.bars.closes.actual, 4);
@@ -141,7 +141,7 @@ async function run() {
     const addr = signIn(world, makeWallet());
     for (let i = 0; i < 10; i++) await recklessOpen(world, addr);          // window 1: a mess
     for (let i = 0; i < 10; i++) await disciplinedRound(world, addr, `w2_${i}`); // window 2: clean
-    const grade = world.internship.finalize(addr);
+    const grade = await world.internship.finalize(addr);
     h.eq('two complete windows scored', grade.windows.length, 2);
     h.check('window 1 scores badly', grade.windows[0].total < 60);
     h.eq('window 2 scores perfectly', grade.windows[1].total, 100);
@@ -178,7 +178,7 @@ async function run() {
       await world.desk.closeTrade(addr, { positionId: pos.id, sellPct: 100 });
       world.advance(HOUR);
     }
-    const grade = world.internship.finalize(addr);
+    const grade = await world.internship.finalize(addr);
     h.eq('ten honored stops still grade 100 — outcomes are not scored', grade.total, 100);
     h.eq('the habit gate passes', grade.habitPass, true);
     h.eq('only the P&L bar stands in the way', grade.bars.realized.met, false);
@@ -202,7 +202,7 @@ async function run() {
       await world.desk.closeTrade(addr, { positionId: pos.id, sellPct: 100 });
       world.advance(HOUR);
     }
-    const grade = world.internship.finalize(addr);
+    const grade = await world.internship.finalize(addr);
     h.eq('dust opens complete windows but the grade does not count', grade.graded, false);
     h.eq('the real-open count is zero', grade.bigOpens, 0);
     h.check('the reason names the $10 line', grade.reasons.some((r) => /opens of \$10\+/.test(r)));
@@ -215,7 +215,7 @@ async function run() {
     // The tenth "open" is dust — it cannot complete the sample.
     calmCoin(world, 'mixdust');
     await world.desk.openTrade(addr, { coinId: 'mixdust', sizeUsd: 0.01, targetPct: 0.2, stopPct: 0.05 });
-    const grade = world.internship.finalize(addr);
+    const grade = await world.internship.finalize(addr);
     h.eq('9 real opens + dust still does not count', grade.graded, false);
     h.eq('the real-open count is 9', grade.bigOpens, 9);
   }
@@ -233,7 +233,7 @@ async function run() {
     // Every position crashes to −80% and is HELD — never closed.
     for (let i = 0; i < 10; i++) world.market.setPrice(`held${i}`, 20);
     await world.desk.observeOwnPositions(addr); // the desk sees the crash (marks + breach events)
-    const grade = world.internship.finalize(addr);
+    const grade = await world.internship.finalize(addr);
     h.eq('all ten positions were marked at finalize', grade.virtualCloses, 10);
     h.check('a held loser no longer grades 100', grade.total < 100);
     h.check('the mark carries the plan-ignored finding', grade.windows[0].findings.some((f) => f.id === 'plan-ignored-stop'));
@@ -250,7 +250,7 @@ async function run() {
     const addr = signIn(world, makeWallet());
     calmCoin(world, 'left');
     await world.desk.openTrade(addr, { coinId: 'left', sizeUsd: 200, targetPct: 0.2, stopPct: 0.05 });
-    const grade = world.internship.finalize(addr); // fails (sample too small) → status 'ta'
+    const grade = await world.internship.finalize(addr); // fails (sample too small) → status 'ta'
     h.eq('the attempt failed as expected', grade.passed, false);
     h.eq('status is ta', world.store.accountFor(addr).status, 'ta');
     const pos = world.store.accountFor(addr).positions[0];
@@ -264,7 +264,7 @@ async function run() {
     for (let i = 0; i < 10; i++) await disciplinedRound(world, addr, `pass${i}`);
     calmCoin(world, 'spare');
     await world.desk.openTrade(addr, { coinId: 'spare', sizeUsd: 200, targetPct: 0.2, stopPct: 0.05 });
-    const grade = world.internship.finalize(addr);
+    const grade = await world.internship.finalize(addr);
     h.eq('the attempt passed', grade.passed, true);
     const pos = world.store.accountFor(addr).positions.find((p) => p.coinId === 'spare');
     const rec = await world.desk.closeTrade(addr, { positionId: pos.id, sellPct: 100 });
@@ -289,7 +289,7 @@ async function run() {
     store.accountFor(addr);
 
     // An empty attempt finalizes as a fail — the fastest honest fail.
-    internship.finalize(addr);
+    await internship.finalize(addr);
     let acct = store.accountFor(addr);
     h.eq('the ledger records the first finalize', acct.attempts.length, 1);
     h.eq('the entry names the attempt', acct.attempts[0].attempt, 1);
@@ -298,14 +298,14 @@ async function run() {
     h.eq('the entry names the route', acct.attempts[0].route, 'TrAdAhOLiCs AnOnNoMuS');
 
     internship.reenroll(addr);
-    internship.finalize(addr);
+    await internship.finalize(addr);
     acct = store.accountFor(addr);
     h.eq('the second finalize appends, never overwrites', acct.attempts.length, 2);
     h.eq('the head grade is the latest attempt', acct.grade.attempt, 2);
     h.eq('the ledger still holds the first', acct.attempts[0].attempt, 1);
 
     internship.reenroll(addr);
-    internship.finalize(addr);
+    await internship.finalize(addr);
     h.eq('three attempts is the cycle allowance', MAX_ATTEMPTS_PER_CYCLE, 3);
     await h.throws('the third fail locks the re-sit (TA_LOCKED)',
       () => internship.reenroll(addr), 'TA_LOCKED');
@@ -344,7 +344,7 @@ async function run() {
 
     const opSeason = createSeasonGate({ now, opensAt: t + 7 * 24 * 60 * 60 * 1000, operators: new Set([addr]) });
     const opInternship = createInternship({ store, desk, now, season: opSeason });
-    const g = opInternship.finalize(addr);
+    const g = await opInternship.finalize(addr);
     h.eq('an operator may finalize pre-season (the exemption is the season\'s own)', g.attempt, 1);
   }
 
