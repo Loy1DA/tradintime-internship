@@ -72,6 +72,17 @@
  *                               lane runs keyless on the open Solana
  *                               beta endpoint without it (when set,
  *                               the key rides as a Bearer token)
+ *       SOLSNIFFER_API_KEY    → optional; arms the SolSniffer
+ *                               third-safety lane (diligence reads
+ *                               only; its endpoint is UNVERIFIED, so
+ *                               the lane stays dark until the shape
+ *                               is proven — see lib/safety/
+ *                               solsniffer.js)
+ *       CIELO_API_KEY         → optional; arms the Cielo wallet-
+ *                               intelligence lane (free surface:
+ *                               feed + chains; health-visible, no
+ *                               consumer yet — see lib/wallet/
+ *                               cielo.js)
  */
 const http = require('http');
 const fs = require('fs');
@@ -94,6 +105,8 @@ const { createWalletProviders } = require('./lib/wallet/providers');
 const { createWalletData } = require('./lib/wallet/helius');
 const { createRugCheckLane, insiderFlagLines } = require('./lib/safety/rugcheck');
 const { createGoPlusLane } = require('./lib/safety/goplus');
+const { createSolSnifferLane } = require('./lib/safety/solsniffer');
+const { createCieloLane } = require('./lib/wallet/cielo');
 const { createJupiterLane } = require('./lib/market/jupiter');
 const { createStore } = require('./lib/store');
 const { createBackupScheduler, snapshotBeforeMigration } = require('./lib/backups');
@@ -180,16 +193,22 @@ function createSafetyLanes({ now = () => Date.now(), fetchImpl } = {}) {
   };
   const rugcheck = createRugCheckLane({ now, fetchImpl, mintIndex });
   const goplus = createGoPlusLane({ now, fetchImpl, mintIndex });
+  // SolSniffer (2026-12-17) composes beside the two voices but
+  // does NOT join annotate(): its free budget is 100 calls a
+  // month, spent only on diligence reads. The diligence panel
+  // reaches it through the composite; market rows never do.
+  const solsniffer = createSolSnifferLane({ now, fetchImpl });
   return {
     rugcheck,
     goplus,
+    solsniffer,
     mintIndex,
     async annotate(rows) {
       try { await rugcheck.annotate(rows); } catch { /* badges are decoration */ }
       try { await goplus.annotate(rows); } catch { /* signals are decoration */ }
       return rows;
     },
-    health: () => ({ ...rugcheck.health(), ...goplus.health() }),
+    health: () => ({ ...rugcheck.health(), ...goplus.health(), ...solsniffer.health() }),
   };
 }
 
@@ -227,6 +246,12 @@ function buildApp({
   const internship = createInternship({ store, desk, now, season: seasonGate });
   const wallet = createWalletData({ ...resolveWalletDataConfig(walletData), now });
   const mirror = createMirror({ wallet, now });
+  // Cielo (2026-12-17): env-gated wallet-intelligence lane. It
+  // ships health-visible with NO consumer yet — the free feed
+  // fits neither the diligence panel's per-token read nor the
+  // Mirror's per-wallet grading honestly, so nothing calls it
+  // until a consumer is built (see lib/wallet/cielo.js).
+  const cielo = createCieloLane({ now });
   // Watchlist + alerts (lib/alerts.js): poller-based, swept by the
   // same production interval as the plan engine.
   const alerts = createAlertEngine({ store, market, wallet, now });
@@ -243,6 +268,10 @@ function buildApp({
     // built either way; unconfigured it answers null and the
     // panel has no tracker section.
     solanaTracker: createSolanaTrackerLane({ now }),
+    // SolSniffer rides the safety composite; a hand-built safety
+    // lane in tests may not carry one — the panel then simply
+    // has no sniffer section.
+    solsniffer: safetyLane.solsniffer || null,
   });
   // State backups (lib/backups.js): the store already took its boot
   // snapshot inside createStore; this scheduler adds the hourly and
@@ -250,7 +279,7 @@ function buildApp({
   // tests build apps freely without arming timers.
   const backups = dataFile ? createBackupScheduler({ file: dataFile, now }) : null;
   const fearGreedLane = fearGreed || createFearGreed({ now });
-  return { proofs, providers, store, market, desk, internship, wallet, mirror, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile, backups };
+  return { proofs, providers, store, market, desk, internship, wallet, mirror, cielo, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile, backups };
 }
 
 function readCookie(req, name) {
@@ -371,6 +400,7 @@ function createServer(app) {
             ...(typeof app.market.health === 'function' ? app.market.health() : {}),
             ...(app.wallet && typeof app.wallet.health === 'function' ? app.wallet.health() : {}),
             ...(app.safety && typeof app.safety.health === 'function' ? app.safety.health() : {}),
+            ...(app.cielo && typeof app.cielo.health === 'function' ? { cielo: app.cielo.health() } : {}),
           },
         });
       }

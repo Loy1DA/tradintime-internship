@@ -17,6 +17,7 @@ const {
   RUGCHECK_CACHE_MS, RUGCHECK_TOP_FLAGS,
 } = require('../lib/safety/rugcheck');
 const { createGoPlusLane, goplusSignal } = require('../lib/safety/goplus');
+const { createSolSnifferLane, solsnifferScan } = require('../lib/safety/solsniffer');
 const { buildApp, createServer, createSafetyLanes } = require('../server');
 
 const T0 = 1_800_000_000_000;
@@ -472,6 +473,125 @@ async function run() {
       const health = await (await fetch(`http://127.0.0.1:${server.address().port}/api/health`)).json();
       h.check('default health names the RugCheck lane', Boolean(health.sources.rugcheck && health.sources.rugcheck.on === true));
       h.check('default health names the GoPlus lane beside it', Boolean(health.sources.goplus && health.sources.goplus.on === true));
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  }
+
+  // ---- SolSniffer: the env gate, and the unverified endpoint keeps it dark --------
+  {
+    t = T0;
+    const noFetch = async () => { throw new Error('must not be called'); };
+    const off = createSolSnifferLane({ apiKey: '', fetchImpl: noFetch, now });
+    h.eq('no key → not configured', off.configured(), false);
+    h.eq('no key → health off', off.health().solsniffer.on, false);
+    h.eq('no key → scan null, no call made', await off.scanForMint(MINT_SOL), null);
+
+    const armed = createSolSnifferLane({ apiKey: 'TESTKEY', fetchImpl: noFetch, now });
+    h.eq('key → configured', armed.configured(), true);
+    h.eq('the endpoint is NOT verified — the lane says so', armed.endpointVerified(), false);
+    h.eq('health carries the unverified flag', armed.health().solsniffer.endpointVerified, false);
+    h.eq('an armed-but-unverified lane makes NO call (the throwing fetch stands)', await armed.scanForMint(MINT_SOL), null);
+    h.eq('…and spends no budget not calling', armed.health().solsniffer.callsUsed, 0);
+    h.eq('health carries the free-plan budget', armed.health().solsniffer.callsBudget, 100);
+  }
+
+  // ---- SolSniffer: the parser (provisional spellings, defensive) -------------------
+  {
+    const scan = solsnifferScan({
+      snifscore: 87,
+      risks: [{ name: 'LP not locked', level: 'warn' }, 'Mutable metadata'],
+      topHolders: [
+        { address: 'Wa11et1111111111111111111111111111111111111', percentage: 12.5 },
+        { wallet: 'Wa11et2222222222222222222222222222222222222' },
+      ],
+      deployer: 'Dep10yer111111111111111111111111111111111',
+    }, MINT_SOL, () => T0);
+    h.eq('the Snifscore parses', scan.snifscore, 87);
+    h.eq('object flags keep name + level', scan.flags[0].name, 'LP not locked');
+    h.eq('a string flag parses with a null level', scan.flags[1].level, null);
+    h.eq('holder percentages parse', scan.topHolders[0].pct, 12.5);
+    h.eq('an uncarried holder pct stays null — never derived', scan.topHolders[1].pct, null);
+    h.eq('the deployer parses', scan.deployer, 'Dep10yer111111111111111111111111111111111');
+    h.eq('no score → no scan (an absence, not a zero)', solsnifferScan({ risks: [] }, MINT_SOL, () => T0), null);
+    h.eq('an out-of-range score is not a scan either', solsnifferScan({ snifscore: 140 }, MINT_SOL, () => T0), null);
+    const alt = solsnifferScan({ data: { snifScore: 42, risk_indicators: [{ title: 'Thin liquidity', severity: 'high' }] } }, MINT_SOL, () => T0);
+    h.eq('the envelope + alternate spellings parse too', alt.snifscore, 42);
+    h.eq('…with their flags', alt.flags[0].name, 'Thin liquidity');
+  }
+
+  // ---- SolSniffer through the verified-endpoint seam: cache + budget discipline ----
+  {
+    t = T0;
+    let calls = 0; const seen = [];
+    const lane = createSolSnifferLane({
+      apiKey: 'TESTKEY', now, auditUrl: 'https://solsniffer.test/v1/token/audit/{mint}',
+      fetchImpl: async (url, opts) => {
+        calls++; seen.push({ url, key: opts.headers['X-API-KEY'] });
+        return { ok: true, json: async () => ({ snifscore: 73, risks: [] }) };
+      },
+    });
+    const first = await lane.scanForMint(MINT_SOL);
+    h.eq('through the seam, the scan parses', first.snifscore, 73);
+    h.eq('the mint rides the URL template', seen[0].url, `https://solsniffer.test/v1/token/audit/${MINT_SOL}`);
+    h.eq('the key rides the X-API-KEY header', seen[0].key, 'TESTKEY');
+    await lane.scanForMint(MINT_SOL);
+    h.eq('the read is cached for days — one call', calls, 1);
+    advance(73 * 3_600_000);
+    await lane.scanForMint(MINT_SOL);
+    h.eq('past the 3-day cache the lane refetches', calls, 2);
+    h.eq('health counts the calls against the budget', lane.health().solsniffer.callsUsed, 2);
+
+    let bcalls = 0;
+    const capped = createSolSnifferLane({
+      apiKey: 'K', now, auditUrl: 'https://solsniffer.test/{mint}', callBudget: 2,
+      fetchImpl: async () => { bcalls++; return { ok: true, json: async () => ({ snifscore: 50 }) }; },
+    });
+    await capped.scanForMint(MINT_SOL);
+    await capped.scanForMint(MINT_BONK);
+    h.eq('at the monthly cap the lane stops spending', await capped.scanForMint(MINT_WBTC), null);
+    h.eq('…the cap is a hard stop, not a slowdown', bcalls, 2);
+    h.eq('health shows the spent budget', capped.health().solsniffer.callsUsed, 2);
+  }
+
+  // ---- SolSniffer: failure honesty through the seam --------------------------------
+  {
+    t = T0;
+    let down = false;
+    const lane = createSolSnifferLane({
+      apiKey: 'K', now, auditUrl: 'https://solsniffer.test/{mint}',
+      fetchImpl: async () => {
+        if (down) throw new Error('solsniffer unreachable');
+        return { ok: true, json: async () => ({ snifscore: 66 }) };
+      },
+    });
+    await lane.scanForMint(MINT_SOL);
+    advance(73 * 3_600_000);
+    down = true;
+    const stale = await lane.scanForMint(MINT_SOL);
+    h.eq('an outage past the TTL serves the last good scan', stale.snifscore, 66);
+    h.eq('…marked stale', stale.stale, true);
+    const cold = createSolSnifferLane({
+      apiKey: 'K', now, auditUrl: 'https://solsniffer.test/{mint}',
+      fetchImpl: async () => { throw new Error('down'); },
+    });
+    h.eq('a cold failure is an honest null', await cold.scanForMint(MINT_SOL), null);
+    h.eq('health records the failure', cold.health().solsniffer.ok, false);
+  }
+
+  // ---- SolSniffer in the composed safety lanes + on the health surface -------------
+  {
+    t = T0;
+    const safety = createSafetyLanes({ now, fetchImpl: async () => { throw new Error('must not be called'); } });
+    h.check('the composed health names the sniffer lane', Boolean(safety.health().solsniffer));
+    h.eq('…off without its key', safety.health().solsniffer.on, false);
+    const app = buildApp({ now, marketKind: 'fixture', dataFile: null });
+    const server = createServer(app);
+    await new Promise((r) => server.listen(0, r));
+    try {
+      const health = await (await fetch(`http://127.0.0.1:${server.address().port}/api/health`)).json();
+      h.check('/api/health names the sniffer lane', Boolean(health.sources.solsniffer));
+      h.eq('…with its endpoint honestly unverified', health.sources.solsniffer.endpointVerified, false);
     } finally {
       await new Promise((r) => server.close(r));
     }
