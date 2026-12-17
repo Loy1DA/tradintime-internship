@@ -89,6 +89,27 @@ async function run() {
     h.check('the byline links out to the UvU desk', about.includes('https://paper-desk-tc1w.onrender.com/'));
   }
   {
+    // Canon spelling (Audit52 cross-check): the workforce is
+    // WuRkFoRsE and the academy is TrAdAhOLiCs AnOnNoMuS — the
+    // audit found WeRkFoRsE nine times and the plain
+    // 'Tradaholics Anonymous' thirteen in the page copy. The
+    // canon spellings are the only spellings, everywhere.
+    h.check('no WeRkFoRsE survives anywhere in the page', !html.includes('WeRkFoRsE'));
+    h.check('WuRkFoRsE is the spelling the page uses', html.includes('WuRkFoRsE'));
+    h.check('no plain Tradaholics Anonymous survives in the page', !html.includes('Tradaholics Anonymous'));
+    h.check('TrAdAhOLiCs AnOnNoMuS is the spelling the page uses', html.includes('TrAdAhOLiCs AnOnNoMuS'));
+    // Canon wording (Audit52): wallets are never labeled
+    // 'bundlers' in our copy — the tracker's launch-block class
+    // is described, not named.
+    h.check('app.js never labels wallets bundlers', !appJs.includes('bundlers hold'));
+    h.check('the tracker panel describes launch-block buys', appJs.includes('launch-block buys hold'));
+    // The Mirror's own header speaks the parent framing (P2):
+    // TradINTime's own desk, UvU outside, RemBo at home.
+    const mirrorSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'wallet', 'mirror.js'), 'utf8');
+    h.check('mirror.js carries no partner framing', !mirrorSrc.includes('partner-facing'));
+    h.check('mirror.js names the desk as TradINTime\'s own', mirrorSrc.includes("TradINTime's own habit-grading desk"));
+  }
+  {
     // The desk exists in exactly one place: the INtUrNvIeW panel.
     h.eq('id="desk" appears exactly once in the document', (html.match(/id="desk"/g) || []).length, 1);
     const interview = sectionOf(html, 'interview');

@@ -642,7 +642,7 @@ function diligenceHtml(d) {
     const st = d.solanaTracker;
     const bits = [];
     if (st.riskScore != null) bits.push(`risk score <strong>${st.riskScore} / 10</strong>`);
-    if (st.bundlerPct != null) bits.push(`bundlers hold <strong>${Number(st.bundlerPct).toFixed(1)}%</strong>`);
+    if (st.bundlerPct != null) bits.push(`launch-block buys hold <strong>${Number(st.bundlerPct).toFixed(1)}%</strong>`);
     if (st.sniperPct != null) bits.push(`snipers <strong>${Number(st.sniperPct).toFixed(1)}%</strong>`);
     if (st.insiderPct != null) bits.push(`insiders <strong>${Number(st.insiderPct).toFixed(1)}%</strong>`);
     if (bits.length) parts.push(`<p class="muted">Solana Tracker: ${bits.join(' · ')}.</p>`);
