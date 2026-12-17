@@ -62,6 +62,18 @@ async function run() {
   h.eq('the finalize endpoint is wired exactly once in app.js',
     (appJs.match(/\/api\/internship\/finalize/g) || []).length, 1);
 
+  // Audit52 P1-13: finalize asks before it spends the attempt,
+  // and a refused re-sit is surfaced, never swallowed.
+  const finalizeHandler = appJs.slice(
+    appJs.indexOf("$('finalize-btn').addEventListener"),
+    appJs.indexOf("$('reenroll-btn').addEventListener"));
+  h.check('the finalize click confirms first (P1-13)',
+    finalizeHandler.includes('window.confirm(')
+    && finalizeHandler.indexOf('window.confirm(') < finalizeHandler.indexOf('/api/internship/finalize'));
+  const reenrollHandler = appJs.slice(appJs.indexOf("$('reenroll-btn').addEventListener"));
+  h.check('the re-sit click surfaces its errors (P1-13)',
+    /reenroll[\s\S]{0,400} catch \(e\) \{ alert\(e\.message\)/.test(reenrollHandler));
+
   // the trade ticket stays body-level (position:fixed cannot live in a panel)
   h.check('the trade modal exists', html.includes('id="trade-modal"'));
   h.check('the trade modal sits outside both panels',

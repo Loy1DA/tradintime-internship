@@ -197,6 +197,30 @@ async function run() {
     h.eq('the order says why', order.lastError, 'INSUFFICIENT_CASH');
   }
 
+  // ---- Per-account automation caps (Audit52 P1-11) ---------------------------------------
+  {
+    const { MAX_RESTING_ORDERS, MAX_ACTIVE_DCA } = require('../lib/orders');
+    const w = makeEngineWorld();
+    const addr = signIn(w, makeWallet());
+    calmCoin(w, 'calm');
+    for (let i = 0; i < MAX_RESTING_ORDERS; i++) {
+      w.engine.createOrder(addr, { coinId: 'calm', limitPrice: 90, sizeUsd: 10 });
+    }
+    h.eq('the cap worth of orders rests', w.store.accountFor(addr).orders.length, MAX_RESTING_ORDERS);
+    await h.throws('one order past the cap is refused',
+      () => w.engine.createOrder(addr, { coinId: 'calm', limitPrice: 90, sizeUsd: 10 }), 'INVALID_TRADE');
+    // Cancelling frees a slot — the cap counts resting orders, not history.
+    const first = w.store.accountFor(addr).orders[0];
+    w.engine.cancelOrder(addr, first.id);
+    const again = w.engine.createOrder(addr, { coinId: 'calm', limitPrice: 90, sizeUsd: 10 });
+    h.eq('a cancelled slot can be placed again', again.status, 'resting');
+    for (let i = 0; i < MAX_ACTIVE_DCA; i++) {
+      w.engine.createDca(addr, { coinId: 'calm', sizeUsd: 10, intervalHours: 24, runs: 2 });
+    }
+    await h.throws('one DCA past the cap is refused',
+      () => w.engine.createDca(addr, { coinId: 'calm', sizeUsd: 10, intervalHours: 24, runs: 2 }), 'INVALID_TRADE');
+  }
+
   // ---- Over HTTP: create, list, cancel -------------------------------------------------
   {
     const app = buildApp({ marketKind: 'fixture', dataFile: null, season: { opensAt: 0 }, now: () => 1_700_000_000_000 });

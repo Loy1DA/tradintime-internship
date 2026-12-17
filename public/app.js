@@ -1316,13 +1316,23 @@ $('mirror-btn').addEventListener('click', async () => {
   } catch (e) { box.innerHTML = `<p class="flag">The Mirror could not read your wallet (${esc(e.message)}).</p>`; }
 });
 $('finalize-btn').addEventListener('click', async () => {
+  // Finalize is one click from irreversible (Audit52 P1-13):
+  // the grade it computes ends the attempt for good, so the
+  // click asks first, in plain words, before anything is spent.
+  if (!window.confirm('Finalize this attempt? RemBo computes the end grade now — it is final, and this attempt cannot be reopened.')) return;
   try {
     const r = await api('/api/internship/finalize', { method: 'POST' });
     account = await api('/api/account');
     renderAccount(); renderGrade(r.grade); renderNotebook();
   } catch (e) { alert(e.message); }
 });
-$('reenroll-btn').addEventListener('click', async () => { await api('/api/internship/reenroll', { method: 'POST' }); await refresh(); });
+$('reenroll-btn').addEventListener('click', async () => {
+  // A refused re-sit (the Academy lock, a season gate) must be
+  // SEEN — this handler used to swallow the error whole, and
+  // the button simply did nothing (Audit52 P1-13).
+  try { await api('/api/internship/reenroll', { method: 'POST' }); await refresh(); }
+  catch (e) { alert(e.message); }
+});
 
 // ---- The Price Index: the lobby sign's live market board ----
 // Eric (2026-12-15): "the charts and coin search should be
