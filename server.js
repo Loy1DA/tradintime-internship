@@ -104,6 +104,7 @@ const { createSeasonGate, PRESEASON_CREATION_MESSAGE } = require('./lib/season')
 const { createMirror } = require('./lib/wallet/mirror');
 const { createAccessGate } = require('./lib/access');
 const { createWindowLimiter } = require('./lib/ratelimit');
+const { clientIpFor } = require('./lib/clientip');
 
 const COOKIE = 'internship_proof';
 
@@ -322,19 +323,32 @@ function createServer(app) {
   // endpoints (challenge, verify, the Privy precheck) share one
   // per-IP window sized for humans — a sign-in is one challenge
   // plus one verify, with room for fat-fingered retries — and one
-  // global window as the flood backstop. A refused attempt gets a
-  // 429 with a human sentence and a Retry-After.
+  // global window watching the whole door. A refused attempt
+  // gets a 429 with a human sentence and a Retry-After.
+  //
+  // Audit53 revised both halves. The identity is the
+  // edge-appended address (lib/clientip.js): batch 1 read the
+  // first X-Forwarded-For entry, which the caller writes, and
+  // rotating it passed 300 of 300 challenges. And the global
+  // window no longer refuses anyone itself — batch 1's version
+  // let one flooding client spend the shared allowance and 429
+  // every other user at the door. Now a spent global window
+  // puts the door under PRESSURE: a second, strict per-IP
+  // window (10/min) also applies, to every identity alike —
+  // the flood slows to a crawl, ordinary sign-ins (a handful a
+  // minute) pass under both limits, and nobody is denied by
+  // somebody else's traffic.
   const authLimiter = createWindowLimiter({ limit: 60, windowMs: 60_000 });
+  const authStrictLimiter = createWindowLimiter({ limit: 10, windowMs: 60_000 });
   const authGlobalLimiter = createWindowLimiter({ limit: 600, windowMs: 60_000 });
-  const clientIp = (req) => {
-    const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-    return fwd || (req.socket && req.socket.remoteAddress) || 'unknown';
-  };
   const authRateOk = (req, res) => {
-    const a = authLimiter.hit(clientIp(req));
+    const ip = clientIpFor(req);
     const g = authGlobalLimiter.hit('all');
-    if (a.allowed && g.allowed) return true;
-    const retryMs = Math.max(a.allowed ? 0 : a.retryAfterMs, g.allowed ? 0 : g.retryAfterMs);
+    const underPressure = g.count > authGlobalLimiter.limit;
+    const a = authLimiter.hit(ip);
+    const s = underPressure ? authStrictLimiter.hit(ip) : { allowed: true, retryAfterMs: 0 };
+    if (a.allowed && s.allowed) return true;
+    const retryMs = Math.max(a.allowed ? 0 : a.retryAfterMs, s.allowed ? 0 : s.retryAfterMs);
     send(res, 429, { error: { code: 'RATE_LIMITED', reason: 'Too many sign-in attempts — wait a moment and try again.' } },
       { 'retry-after': String(Math.ceil(retryMs / 1000)) });
     return false;

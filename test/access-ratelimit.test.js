@@ -108,24 +108,44 @@ async function run() {
     h.eq('two misses after a success do not lock', r.status, 200);
   }
 
-  // ---- the gate: the global failure budget ------------------------------------------------
+  // ---- the gate: the global failure budget (Audit53 mechanics) -----------------------------
+  // Batch 1 rested the whole door when the budget tripped —
+  // which refused the CORRECT code from a fresh address, so an
+  // attacker could lock the owner out of his own site with the
+  // owner's own defense. The budget now refuses nobody: it
+  // raises the pressure on the guessers instead.
   {
     let t = 9_000_000;
     const now = () => t;
     const gate = createAccessGate({
       code: CODE, now,
-      lockout: createLockout({ now, threshold: 100, baseMs: 1_000 }), // per-IP effectively off
+      lockout: createLockout({ now, threshold: 100, baseMs: 1_000 }), // per-IP effectively off, unpressured
       globalBudget: createWindowLimiter({ now, limit: 3, windowMs: 60_000 }),
     });
     for (const ip of ['10.1.1.1', '10.2.2.2', '10.3.3.3']) {
       const r = await fakeAttempt(gate, { code: 'nope', ip });
       h.eq(`a wrong code from ${ip} is a 401`, r.status, 401);
     }
+    // The budget is spent. The right code from a fresh address
+    // is ADMITTED — the budget is not a lock on the door.
     const r = await fakeAttempt(gate, { code: CODE, ip: '10.4.4.4' });
-    h.eq('the spent global budget rests the door for a fresh IP too', r.status, 429);
+    h.eq('the spent global budget does NOT rest the door: the right code opens', r.status, 200);
+    // But a fresh guesser now works under pressure: its lock
+    // arms at the pressure threshold (2 misses, not 100) and
+    // rests at double span (2 s on this lockout's 1 s base).
+    const g1 = await fakeAttempt(gate, { code: 'nope', ip: '10.5.5.5' });
+    h.eq('a pressured first miss is a 401', g1.status, 401);
+    const g2 = await fakeAttempt(gate, { code: 'nope', ip: '10.5.5.5' });
+    h.eq('a pressured second miss is a 401 (the lock arms behind it)', g2.status, 401);
+    const g3 = await fakeAttempt(gate, { code: CODE, ip: '10.5.5.5' });
+    h.eq('the pressured lock refuses even the right code from THAT identity', g3.status, 429);
+    h.eq('at the doubled span', g3.headers['retry-after'], '2');
+    t += 2_000;
+    const g4 = await fakeAttempt(gate, { code: CODE, ip: '10.5.5.5' });
+    h.eq('and opens for it when the lock lapses', g4.status, 200);
     t += 60_000;
     const r2 = await fakeAttempt(gate, { code: CODE, ip: '10.4.4.4' });
-    h.eq('the next window opens the door again', r2.status, 200);
+    h.eq('the next window is quiet again', r2.status, 200);
   }
 
   // ---- P1-12 over HTTP: the challenge endpoint floods no more ------------------------------
