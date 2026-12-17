@@ -129,6 +129,7 @@ const { createSolanaTrackerLane } = require('./lib/market/solanatracker');
 const { createSolSnifferLane } = require('./lib/market/solsniffer');
 const { createCieloLane } = require('./lib/market/cielo');
 const { createBinanceLane } = require('./lib/market/binance');
+const { createPhoenixLane } = require('./lib/market/phoenix');
 const { createSeasonGate, PRESEASON_CREATION_MESSAGE, resolveCycleDays, CYCLE_DAYS } = require('./lib/season');
 const { createMirror } = require('./lib/wallet/mirror');
 const { createAccessGate } = require('./lib/access');
@@ -294,6 +295,11 @@ function buildApp({
   // make; the lane exists to answer the reachability question
   // from the app's own egress (see lib/market/binance.js).
   const binance = createBinanceLane({ now });
+  // Phoenix (WS2): the keyless SOL-PERP read — orderbook, mark,
+  // funding — surfaced at /api/markets/perp and in health. It
+  // prices nothing and joins no chain; it is a perp-market read,
+  // labeled as the venue it came from.
+  const phoenix = createPhoenixLane({ now });
   // Watchlist + alerts (lib/alerts.js): poller-based, swept by the
   // same production interval as the plan engine.
   const alerts = createAlertEngine({ store, market, wallet, now });
@@ -319,7 +325,7 @@ function buildApp({
   // tests build apps freely without arming timers.
   const backups = stateFile ? createBackupScheduler({ file: stateFile, now }) : null;
   const fearGreedLane = fearGreed || createFearGreed({ now });
-  return { proofs, providers, store, market, desk, internship, wallet, mirror, solsniffer, cielo, binance, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
+  return { proofs, providers, store, market, desk, internship, wallet, mirror, solsniffer, cielo, binance, phoenix, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
 }
 
 function readCookie(req, name) {
@@ -443,6 +449,7 @@ function createServer(app) {
             ...(app.solsniffer && typeof app.solsniffer.health === 'function' ? { solsniffer: app.solsniffer.health() } : {}),
             ...(app.cielo && typeof app.cielo.health === 'function' ? { cielo: app.cielo.health() } : {}),
             ...(app.binance && typeof app.binance.health === 'function' ? { binance: app.binance.health() } : {}),
+            ...(app.phoenix && typeof app.phoenix.health === 'function' ? { phoenix: app.phoenix.health() } : {}),
           },
         });
       }
@@ -704,6 +711,17 @@ function createServer(app) {
           return send(res, 200, { available: false, stale: false, source: 'defillama', at: null });
         }
         return send(res, 200, await lane.conditions());
+      }
+
+      if (p === '/api/markets/perp' && req.method === 'GET') {
+        // The perp read (WS2): Phoenix's SOL-PERP orderbook,
+        // mark, and funding — a venue read, labeled as such,
+        // cached gently server-side by the lane. Public like
+        // the markets; it prices nothing here.
+        if (!app.phoenix || typeof app.phoenix.perpSnapshot !== 'function') {
+          return send(res, 200, { available: false, stale: false, source: 'phoenix', symbol: 'SOL-PERP', at: null });
+        }
+        return send(res, 200, await app.phoenix.perpSnapshot('SOL'));
       }
 
       // ---- everything below is proof-gated: the address comes from the proof ----

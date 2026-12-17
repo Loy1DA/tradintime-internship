@@ -18,6 +18,7 @@ const { createCieloLane } = require('../lib/market/cielo');
 const { createChainedProvider } = require('../lib/marketdata');
 const { createDefiLlamaLane } = require('../lib/market/defillama');
 const { createBinanceLane } = require('../lib/market/binance');
+const { createPhoenixLane } = require('../lib/market/phoenix');
 
 const MINT = 'So11111111111111111111111111111111111111112';
 
@@ -354,6 +355,46 @@ async function run() {
     h.eq('binance: other symbols stay on REST', snap2.symbols.BTCUSDT.bookSource, 'rest');
   }
 
+  // ---- Phoenix (WS2): the keyless SOL-PERP read --------------------------------------
+  {
+    let calls = 0;
+    const fetchImpl = async (url) => {
+      calls++;
+      if (url === 'https://perp-api.phoenix.trade/v1/view/orderbook/SOL') {
+        return { ok: true, json: async () => ({ slot: 482714703, symbol: 'SOL', bids: [[57.98, 100], [57.97, 200]], asks: [[58.02, 150], [58.03, 250]] }) };
+      }
+      if (url === 'https://perp-api.phoenix.trade/v1/market/SOL/mark-price') {
+        return { ok: true, json: async () => ({ slot: 482714707, symbol: 'SOL', markPrice: { price: 58.0, slot: 482714705 } }) };
+      }
+      if (url === 'https://perp-api.phoenix.trade/v1/funding/SOL/rates') {
+        return { ok: true, json: async () => ({ marketId: 1, symbol: 'SOL', rates: [{ timestamp: 1796929200, fundingRatePercentage: '0.001184' }, { timestamp: 1796932800, fundingRatePercentage: '0.001349' }] }) };
+      }
+      throw new Error(`unexpected url ${url}`);
+    };
+    let t = 1_700_000_000_000;
+    const now = () => t;
+    const lane = createPhoenixLane({ fetchImpl, now });
+    const snap = await lane.perpSnapshot();
+    h.eq('phoenix: the snapshot is available', snap.available, true);
+    h.eq('phoenix: it names the perp market', snap.symbol, 'SOL-PERP');
+    h.eq('phoenix: the mark parses out of its envelope', snap.markPrice, 58.0);
+    h.eq('phoenix: best bid is the first tuple', snap.bestBid, 57.98);
+    h.eq('phoenix: best ask likewise', snap.bestAsk, 58.02);
+    h.approx('phoenix: the spread computes in bps', snap.spreadBps, 6.9, 0.01);
+    h.eq('phoenix: top-5 bid depth sums the sizes', snap.bidDepthTop5, 300);
+    h.eq('phoenix: the LATEST funding entry is the current rate, verbatim', snap.fundingRatePercentage, 0.001349);
+    h.eq('phoenix: the slot rides along', snap.slot, 482714703);
+    h.eq('phoenix: health ok after the read', lane.health().ok, true);
+    const callsAfterFirst = calls;
+    await lane.perpSnapshot();
+    h.eq('phoenix: the read is cached gently (rate limits are unpublished)', calls, callsAfterFirst);
+    t += 61_000;
+    const down = createPhoenixLane({ fetchImpl: async () => { throw new Error('phoenix down'); }, now });
+    const never = await down.perpSnapshot();
+    h.eq('phoenix: an outage on a cold lane says unavailable', never.available, false);
+    h.eq('phoenix: and its health says the call failed', down.health().ok, false);
+  }
+
   // ---- Both new lanes on the health surface ---------------------------------------
   {
     const { buildApp, createServer } = require('../server');
@@ -367,6 +408,7 @@ async function run() {
       const conditions = await (await fetch(`http://127.0.0.1:${server.address().port}/api/markets/conditions`)).json();
       h.eq('defillama: a fixture app answers the board honestly — unavailable', conditions.available, false);
       h.eq('binance: /api/health names the lane, off without BINANCE_LANE=on', health.sources.binance, 'off');
+      h.eq('phoenix: /api/health names the lane, on and uncalled', health.sources.phoenix.on, true);
     } finally {
       await new Promise((r) => server.close(r));
     }

@@ -37,7 +37,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 1931 checks, all must pass, no live API key needed
+npm test                    # 1945 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -247,7 +247,11 @@ coins.llama.fi prices a mint only when no earlier lane could
 (a low-confidence quote is not served), and the same lane
 serves the market-conditions board at `/api/markets/conditions`
 (total + Solana TVL, stablecoin supply, DEX volume; hourly
-cache, stale labeled stale). Pyth is parked (2026-12-14): Pyth paywalled its Hermes
+cache, stale labeled stale). Phoenix rides beside the chain,
+not in it (WS2): the keyless SOL-PERP read — orderbook, mark,
+funding — at `/api/markets/perp`, a venue snapshot labeled as
+Phoenix's, cached a gentle 60 s (its rate limits are
+unpublished). Pyth is parked (2026-12-14): Pyth paywalled its Hermes
 API behind Pyth Pro on 2026-08-26 — restoring it is $500/month for
 three majors the chain already prices elsewhere — and the lane
 never once succeeded in production, so it is out of the default
@@ -369,7 +373,7 @@ The desk's working tools, all built on lanes the app already ran:
 ## Tests
 
 ```bash
-npm test                  # 1931 checks, all must pass, NO live API key needed
+npm test                  # 1945 checks, all must pass, NO live API key needed
 ```
 
 Thirty-two suites (plain Node, zero dependencies, every check
