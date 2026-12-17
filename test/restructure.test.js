@@ -79,13 +79,13 @@ async function run() {
     // lifted early; corrected the same night): TradINTime is the
     // PARENT of UvU — the About surface credits the Wallet Mirror to
     // UvU Trades as TradINTime's own habit-grading desk, running here
-    // under its outside name. Never the old partner framing.
+    // as RemBo (Eric's exact wording). Never the old partner framing.
     const about = sectionOf(html, 'about');
     h.check('the About panel exists', about.length > 0);
     h.check('the About panel carries the UvU byline for the Wallet Mirror',
       about.includes('The Wallet Mirror — the placement read — is by') && about.includes('UvU Trades') && about.includes("TradINTime's own habit-grading desk"));
-    h.check('the byline names UvU as TradINTime\'s own desk under its outside name',
-      about.includes('running here under its outside name') && !about.includes("a partner's instrument") && !about.includes('not as part of TradINTime'));
+    h.check('the byline names UvU as TradINTime\'s own desk, running here as RemBo',
+      about.includes('running here as RemBo') && !about.includes("a partner's instrument") && !about.includes('not as part of TradINTime'));
     h.check('the byline links out to the UvU desk', about.includes('https://paper-desk-tc1w.onrender.com/'));
   }
   {
