@@ -705,7 +705,22 @@ function createServer(app) {
       if (p === '/api/trade/open' && req.method === 'POST') {
         const address = gate(req, res); if (!address) return;
         const body = await readJson(req);
-        const record = await app.desk.openTrade(address, body);
+        // The desk's input is whitelisted field by field — the
+        // raw body never reaches the desk (Audit53, new P0).
+        // Batch 1's P1-1 fix taught the desk to honor an engine
+        // exit's `meta.trigger`; because this route handed the
+        // desk the raw request body, that internal channel rode
+        // in from the browser: a caller could stamp an open with
+        // a fake trigger or order id of their choosing. The
+        // fields below are the whole of what a browser may ask
+        // for; anything else it sends (meta included) is ignored
+        // entire. Automation provenance is minted inside the
+        // server (lib/orders.js) and nowhere else.
+        const record = await app.desk.openTrade(address, {
+          coinId: body.coinId, sizeUsd: body.sizeUsd,
+          targetPct: body.targetPct, stopPct: body.stopPct,
+          trailingStopPct: body.trailingStopPct, reason: body.reason,
+        });
         return send(res, 200, { record });
       }
       if (p === '/api/orders' && req.method === 'GET') {
@@ -787,7 +802,17 @@ function createServer(app) {
       if (p === '/api/trade/close' && req.method === 'POST') {
         const address = gate(req, res); if (!address) return;
         const body = await readJson(req);
-        const record = await app.desk.closeTrade(address, body);
+        // Whitelisted like the open (Audit53, new P0): the
+        // desk derives how an exit is judged from the position's
+        // plan and the price it actually filled at — a browser
+        // that names its own trigger ('stop-loss' on a −20% exit
+        // through a 5% stop) is naming its own grade, and batch 1
+        // let it. A manual close is a manual close; engine exits
+        // carry their trigger from lib/orders.js, inside the
+        // server, and no request body can mint one.
+        const record = await app.desk.closeTrade(address, {
+          positionId: body.positionId, sellPct: body.sellPct,
+        });
         return send(res, 200, { record });
       }
       if (p === '/api/internship/notebook' && req.method === 'GET') {
