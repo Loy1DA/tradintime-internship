@@ -14,7 +14,7 @@ const { createFixtureProvider } = require('../lib/marketdata');
 const { createAlertEngine } = require('../lib/alerts');
 const { buildApp, createServer } = require('../server');
 
-function makeWorld({ walletLane = null, fetchImpl = null, telegramToken = null } = {}) {
+function makeWorld({ walletLane = null, fetchImpl = null, telegramToken = null, resolveHost = null } = {}) {
   let t = 1_700_000_000_000;
   const now = () => t;
   const market = createFixtureProvider({ now });
@@ -23,6 +23,10 @@ function makeWorld({ walletLane = null, fetchImpl = null, telegramToken = null }
     store, market, wallet: walletLane, now,
     fetchImpl: fetchImpl || (async () => ({ ok: true })),
     telegramToken,
+    // The test world's DNS: every name resolves to one public
+    // address unless a test says otherwise (Audit52 P0-4 made
+    // delivery resolve before it POSTs; production uses real DNS).
+    resolveHost: resolveHost || (async () => [{ address: '93.184.216.34', family: 4 }]),
   });
   const proofs = require('../lib/wallet/proof').createProofStore({ now });
   return { now, market, store, engine, proofs, advance: (ms) => { t += ms; } };
@@ -189,6 +193,77 @@ async function run() {
     await h.throws('a non-URL webhook is refused', () => w.engine.setSettings(addr, { webhookUrl: 'ftp://x' }), 'BAD_REQUEST');
     await h.throws('a bad alert kind is refused', () => w.engine.createAlert(addr, { kind: 'vibes' }), 'BAD_REQUEST');
     await h.throws('a bad window is refused', () => w.engine.createAlert(addr, { kind: 'price-move', coinId: 'calm', pct: 5, windowMinutes: 99999 }), 'BAD_REQUEST');
+  }
+
+  // ---- SSRF guard (Audit52 P0-4): the webhook can never aim inside the fence ----------------
+  {
+    const { ipIsPublic } = require('../lib/alerts');
+    h.eq('127.0.0.1 is not public', ipIsPublic('127.0.0.1'), false);
+    h.eq('the metadata address is not public', ipIsPublic('169.254.169.254'), false);
+    h.eq('10.x is not public', ipIsPublic('10.1.2.3'), false);
+    h.eq('172.16.x is not public', ipIsPublic('172.16.0.9'), false);
+    h.eq('172.32.x is public', ipIsPublic('172.32.0.9'), true);
+    h.eq('192.168.x is not public', ipIsPublic('192.168.1.1'), false);
+    h.eq('[::1] is not public', ipIsPublic('::1'), false);
+    h.eq('a v4-mapped loopback is not public', ipIsPublic('::ffff:127.0.0.1'), false);
+    h.eq('fe80:: link-local is not public', ipIsPublic('fe80::1'), false);
+    h.eq('an ordinary public v4 is public', ipIsPublic('93.184.216.34'), true);
+
+    const w = makeWorld();
+    const addr = signIn(w, makeWallet());
+    const refused = async (label, url) =>
+      h.throws(label, () => w.engine.setSettings(addr, { webhookUrl: url }), 'BAD_REQUEST');
+    await refused('an http webhook is refused (https only)', 'http://hooks.example/abc');
+    await refused('a loopback webhook is refused', 'https://127.0.0.1/hook');
+    await refused('a metadata-address webhook is refused', 'https://169.254.169.254/latest/meta-data');
+    await refused('a localhost webhook is refused', 'https://localhost:3100/admin');
+    await refused('an IPv6 loopback webhook is refused', 'https://[::1]/hook');
+    await refused('a 10.x webhook is refused', 'https://10.0.0.8/hook');
+    await refused('a credentialed webhook is refused', 'https://user:pass@hooks.example/abc');
+    await refused('an internal-name webhook is refused', 'https://desk.internal/hook');
+    w.engine.setSettings(addr, { webhookUrl: 'https://hooks.example/abc' });
+    h.eq('a public https webhook is accepted', w.store.accountFor(addr).alertSettings.webhookUrl, 'https://hooks.example/abc');
+  }
+  {
+    // Delivery-time: a name that RESOLVES into the fence is never POSTed to,
+    // and the POST that does happen refuses redirects.
+    const posts = [];
+    const fetchImpl = async (url, opts) => { posts.push({ url, opts }); return { ok: true }; };
+    const w = makeWorld({ fetchImpl, resolveHost: async () => [{ address: '192.168.0.44', family: 4 }] });
+    const addr = signIn(w, makeWallet());
+    calmCoin(w, 'calm');
+    w.engine.setSettings(addr, { webhookUrl: 'https://hooks.example/abc' });
+    w.engine.createAlert(addr, { kind: 'price-cross', coinId: 'calm', targetPrice: 101, direction: 'above' });
+    await w.engine.tick();
+    w.market.setPrice('calm', 102);
+    await w.engine.tick();
+    h.eq('a webhook resolving to a private address is never called', posts.length, 0);
+    h.eq('and the channel is not claimed', w.store.accountFor(addr).alertFeed[0].deliveredVia.join(','), 'in-app');
+
+    const w2 = makeWorld({ fetchImpl });
+    const addr2 = signIn(w2, makeWallet());
+    calmCoin(w2, 'calm');
+    w2.engine.setSettings(addr2, { webhookUrl: 'https://hooks.example/abc' });
+    w2.engine.createAlert(addr2, { kind: 'price-cross', coinId: 'calm', targetPrice: 101, direction: 'above' });
+    await w2.engine.tick();
+    w2.market.setPrice('calm', 102);
+    await w2.engine.tick();
+    h.eq('a public webhook is called exactly once', posts.length, 1);
+    h.eq('the delivery refuses redirects', posts[0].opts.redirect, 'error');
+  }
+
+  // ---- The per-account alert cap (Audit52 P1-11) ------------------------------------------------
+  {
+    const { ALERT_CAP } = require('../lib/alerts');
+    const w = makeWorld();
+    const addr = signIn(w, makeWallet());
+    calmCoin(w, 'calm');
+    for (let i = 0; i < ALERT_CAP; i++) {
+      w.engine.createAlert(addr, { kind: 'price-cross', coinId: 'calm', targetPrice: 100 + i, direction: 'above' });
+    }
+    h.eq('the cap worth of rules is held', w.store.accountFor(addr).alerts.length, ALERT_CAP);
+    await h.throws('one rule past the cap is refused',
+      () => w.engine.createAlert(addr, { kind: 'price-cross', coinId: 'calm', targetPrice: 1, direction: 'above' }), 'BAD_REQUEST');
   }
 
   // ---- Feed hygiene: mark-read + the cap ---------------------------------------------------
