@@ -185,6 +185,83 @@ async function run() {
     h.eq('so the verdict is fail — by the floor, not the grade', grade.passed, false);
   }
 
+  // ---- the attempts ledger + the Academy lock (Audit52 P1-4 + P0-1) -------------------------
+  {
+    const { createStore } = require('../lib/store');
+    const { createDesk } = require('../lib/desk');
+    const { createInternship, MAX_ATTEMPTS_PER_CYCLE } = require('../lib/internship');
+    const { createSeasonGate, CYCLE_LENGTH_MS } = require('../lib/season');
+    const { createFixtureProvider } = require('../lib/marketdata');
+    let t = 1_700_000_000_000;
+    const now = () => t;
+    const market = createFixtureProvider({ now });
+    const store = createStore({ file: null, now });
+    const season = createSeasonGate({ now, opensAt: 1_700_000_000_000, operators: new Set() });
+    const desk = createDesk({ store, market, now, season });
+    const internship = createInternship({ store, desk, now, season });
+    const addr = makeWallet().address;
+    store.accountFor(addr);
+
+    // An empty attempt finalizes as a fail — the fastest honest fail.
+    internship.finalize(addr);
+    let acct = store.accountFor(addr);
+    h.eq('the ledger records the first finalize', acct.attempts.length, 1);
+    h.eq('the entry names the attempt', acct.attempts[0].attempt, 1);
+    h.eq('the entry names the cycle', acct.attempts[0].cycle, 0);
+    h.eq('the entry names the verdict', acct.attempts[0].passed, false);
+    h.eq('the entry names the route', acct.attempts[0].route, 'TrAdAhOLiCs AnOnNoMuS');
+
+    internship.reenroll(addr);
+    internship.finalize(addr);
+    acct = store.accountFor(addr);
+    h.eq('the second finalize appends, never overwrites', acct.attempts.length, 2);
+    h.eq('the head grade is the latest attempt', acct.grade.attempt, 2);
+    h.eq('the ledger still holds the first', acct.attempts[0].attempt, 1);
+
+    internship.reenroll(addr);
+    internship.finalize(addr);
+    h.eq('three attempts is the cycle allowance', MAX_ATTEMPTS_PER_CYCLE, 3);
+    await h.throws('the third fail locks the re-sit (TA_LOCKED)',
+      () => internship.reenroll(addr), 'TA_LOCKED');
+    acct = store.accountFor(addr);
+    h.eq('the locked account stays in TA', acct.status, 'ta');
+    h.eq('the locked account stays on attempt 3', acct.attempt, 3);
+    h.eq('the lock wipes nothing', acct.attempts.length, 3);
+
+    t += CYCLE_LENGTH_MS;
+    const acct2 = internship.reenroll(addr);
+    h.eq('the next cycle reopens the re-sit', acct2.attempt, 4);
+    h.eq('and returns the intern to the desk', acct2.status, 'intern');
+  }
+
+  // ---- finalize is season-gated (Audit52 P1-16) ------------------------------------------------
+  {
+    const { createStore } = require('../lib/store');
+    const { createDesk } = require('../lib/desk');
+    const { createInternship } = require('../lib/internship');
+    const { createSeasonGate } = require('../lib/season');
+    const { createFixtureProvider } = require('../lib/marketdata');
+    const t = 1_700_000_000_000;
+    const now = () => t;
+    const market = createFixtureProvider({ now });
+    const store = createStore({ file: null, now });
+    // The cycle opens a week AFTER "now": this world is pre-season.
+    const season = createSeasonGate({ now, opensAt: t + 7 * 24 * 60 * 60 * 1000, operators: new Set() });
+    const desk = createDesk({ store, market, now, season });
+    const internship = createInternship({ store, desk, now, season });
+    const addr = makeWallet().address;
+    store.accountFor(addr);
+    await h.throws('an attempt cannot be spent in pre-season',
+      () => internship.finalize(addr), 'PRESEASON');
+    h.eq('the refused finalize writes no ledger entry', store.accountFor(addr).attempts.length, 0);
+    h.eq('and the attempt is untouched', store.accountFor(addr).status, 'intern');
+
+    const opSeason = createSeasonGate({ now, opensAt: t + 7 * 24 * 60 * 60 * 1000, operators: new Set([addr]) });
+    const opInternship = createInternship({ store, desk, now, season: opSeason });
+    const g = opInternship.finalize(addr);
+    h.eq('an operator may finalize pre-season (the exemption is the season\'s own)', g.attempt, 1);
+  }
+
   return h.done();
 }
 
