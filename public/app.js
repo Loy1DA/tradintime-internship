@@ -647,6 +647,26 @@ function diligenceHtml(d) {
     if (st.insiderPct != null) bits.push(`insiders <strong>${Number(st.insiderPct).toFixed(1)}%</strong>`);
     if (bits.length) parts.push(`<p class="muted">Solana Tracker: ${bits.join(' · ')}.</p>`);
   }
+  if (d.solsniffer) {
+    const ss = d.solsniffer;
+    const bits = [];
+    if (ss.snifscore != null) bits.push(`Snifscore <strong>${esc(ss.snifscore)} / 100</strong>`);
+    const counts = [];
+    if (ss.highCount != null) counts.push(`${esc(ss.highCount)} high`);
+    if (ss.moderateCount != null) counts.push(`${esc(ss.moderateCount)} moderate`);
+    if (ss.lowCount != null) counts.push(`${esc(ss.lowCount)} low`);
+    if (counts.length) bits.push(`audit risks: ${counts.join(' · ')}`);
+    if (bits.length) parts.push(`<p class="muted">SolSniffer: ${bits.join(' · ')}.</p>`);
+  }
+  if (d.cielo) {
+    const ci = d.cielo;
+    const bits = [];
+    if (ci.swapCount != null) bits.push(`<strong>${esc(ci.swapCount)}</strong> recent swaps`);
+    if (ci.buyCount != null && ci.sellCount != null) bits.push(`${esc(ci.buyCount)} buys · ${esc(ci.sellCount)} sells`);
+    if (ci.distinctWallets != null) bits.push(`${esc(ci.distinctWallets)} wallets`);
+    if (ci.totalUsd != null) bits.push(`${esc(fmtUsd(ci.totalUsd))} moved`);
+    if (bits.length) parts.push(`<p class="muted">Cielo: ${bits.join(' · ')}.</p>`);
+  }
   if (parts.length === 1) parts.push('<p class="muted">No diligence reads landed for this token — no verified mint, or the lanes have no report for it.</p>');
   return parts.join('');
 }

@@ -37,7 +37,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 1788 checks, all must pass, no live API key needed
+npm test                    # 1769 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -188,8 +188,12 @@ none set, wallet reads run on the Solana public RPC alone) ·
 `GOPLUS_API_KEY` (optional — the GoPlus lane runs keyless on the open
 Solana beta endpoint without it; when set, it rides as a Bearer token) ·
 `SOLANA_TRACKER_API_KEY` / `BIRDEYE_API_KEY` (optional — the env-gated
-diligence/candle lanes of the Tier 0 baseline; neither is set in
-production, and an unconfigured lane is never called) ·
+diligence/candle lanes of the Tier 0 baseline; the Birdeye key is set
+in production as of 2026-12-17, Solana Tracker is pending its signup,
+and an unconfigured lane is never called) ·
+`SOLSNIFFER_API_KEY` / `CIELO_API_KEY` (optional — env-gated diligence
+lanes added 2026-12-17: SolSniffer's Snifscore + audit counts, Cielo's
+recent token activity; neither is set in production yet) ·
 `TELEGRAM_BOT_TOKEN` (optional — direct Telegram alert delivery, only
 when a trader also sets their chat id).
 
@@ -303,17 +307,22 @@ The desk's working tools, all built on lanes the app already ran:
   labeled with its own classification (a stale read is marked as
   the last good read); open positions show unrealised PnL;
   preset-size buys and hotkeys round out the ticket.
-- **Two env-gated lanes, key-ready.** `SOLANA_TRACKER_API_KEY`
+- **Four env-gated lanes, key-ready.** `SOLANA_TRACKER_API_KEY`
   arms the Solana Tracker lane (labelled wallet classes for the
   diligence panel); `BIRDEYE_API_KEY` arms the Birdeye candle lane
-  (OHLCV when GeckoTerminal has none). Neither key is set in
-  production today; unconfigured, a lane is never called and its
-  absence stays absence — health names each lane's state.
+  (OHLCV when GeckoTerminal has none) and is set in production;
+  `SOLSNIFFER_API_KEY` arms the SolSniffer lane (Snifscore + audit
+  counts, diligence reads only — 100 free calls a month) and
+  `CIELO_API_KEY` arms the Cielo lane (recent token activity off
+  the free plan's feed). Solana Tracker, SolSniffer and Cielo are
+  not configured in production yet; unconfigured, a lane is never
+  called and its absence stays absence — health names each lane's
+  state.
 
 ## Tests
 
 ```bash
-npm test                  # 1788 checks, all must pass, NO live API key needed
+npm test                  # 1769 checks, all must pass, NO live API key needed
 ```
 
 Twenty-nine suites (plain Node, zero dependencies, every check
@@ -432,10 +441,10 @@ Fear & Greed lane's caching and stale honesty), `baseline-ui`
 (the baseline's desk behaviors in a vm: the chart and its markers
 from the ledger, the watchlist and alert surfaces, the launch
 board's lifecycle labels), `lanes` (the env-gated Solana
-Tracker and Birdeye lanes: no key → not configured and never
-called, a class the payload does not carry stays null and is
-never derived, Birdeye candles answering when GeckoTerminal has
-none, health naming each lane's state), and `preseason-creation`
+Tracker, Birdeye, SolSniffer and Cielo lanes: no key → not
+configured and never called, a field the payload does not carry
+stays null and is never derived, Birdeye candles answering when
+GeckoTerminal has none, health naming each lane's state), and `preseason-creation`
 (the creation half of the pre-season gate: a fresh sign-in —
 Phantom or Privy — opens no account pre-season, the email flow's
 precheck stops the wallet-creation call before it is made, the
@@ -537,8 +546,9 @@ lib/
   diligence.js             the token due-diligence read: GoPlus
                            concentration + full flags, RugCheck LP
                            lock + full risk list + insider facts, dev
-                           history via DAS, Solana Tracker classes
-                           when keyed — sections degrade to null,
+                           history via DAS, Solana Tracker classes,
+                           SolSniffer score and Cielo activity when
+                           keyed — sections degrade to null,
                            never guesses
   feargreed.js             the keyless Fear & Greed lane (cached;
                            a stale read is served marked as the last

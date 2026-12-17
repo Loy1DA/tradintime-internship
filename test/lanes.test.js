@@ -6,14 +6,15 @@
  * throw proves it); configured, each parses its payload
  * defensively — a field the payload does not carry stays null.
  * Birdeye's one baseline job is proven end to end: candles fall
- * back to it when GeckoTerminal has none. Cielo joined the suite
- * 2026-12-17 (Eric's free-key pass): the same env-gate discipline
- * against its verified free surface — feed + chains only.
+ * back to it when GeckoTerminal has none. SolSniffer and Cielo
+ * joined 2026-12-17 (Eric's free-key pass): the same env-gate
+ * discipline, each feeding the diligence panel only.
  */
 const { createHarness } = require('./harness');
 const { createSolanaTrackerLane } = require('../lib/market/solanatracker');
 const { createBirdeyeLane } = require('../lib/market/birdeye');
-const { createCieloLane } = require('../lib/wallet/cielo');
+const { createSolSnifferLane } = require('../lib/market/solsniffer');
+const { createCieloLane } = require('../lib/market/cielo');
 const { createChainedProvider } = require('../lib/marketdata');
 
 const MINT = 'So11111111111111111111111111111111111111112';
@@ -113,69 +114,117 @@ async function run() {
     h.eq('health reports off', offProvider.health().birdeye, 'off');
   }
 
-  // ---- Cielo (2026-12-17): the free surface — feed + chains, X-API-KEY -------------
+  // ---- SolSniffer (2026-12-17): Snifscore + audit counts, X-API-KEY --------------
   {
-    const off = createCieloLane({ apiKey: '', fetchImpl: noFetch });
-    h.eq('cielo: no key → not configured', off.configured(), false);
-    h.eq('cielo: no key → health off', off.health().on, false);
-    h.eq('cielo: no key → feed null, no call made', await off.feed(), null);
-    h.eq('cielo: no key → chains null, no call made', await off.chains(), null);
+    const off = createSolSnifferLane({ apiKey: '', fetchImpl: noFetch });
+    h.eq('solsniffer: no key \u2192 not configured', off.configured(), false);
+    h.eq('solsniffer: no key \u2192 health off', off.health(), 'off');
+    h.eq('solsniffer: no key \u2192 facts null, no call made', await off.tokenFacts(MINT), null);
 
-    // The docs' own example payload (fetch-the-feed, read 2026-12-17).
-    const FEED_BODY = {
-      status: 'ok',
-      data: {
-        items: [{
-          wallet: '6sdb5o3XWM27RSjcYqoVZ88ruuPzHTfqFQEq26nN6eVq', wallet_label: 'whale3',
-          tx_hash: '4r3R5k4XNLhct3o2jLaYwjKRcohmV6jHSd3FipJ4cDDvFB5BwrXq4pVxKGktUNMTmiTFzSu79U2cpp1CjVruFufG',
-          tx_type: 'swap', chain: 'solana', timestamp: 1711005068, block: 255499560,
-          token0_address: '9Ttyez3xiruyj6cqaR495hbBkJU6SUWdV6AmQ9MvbyyS', token0_amount: 111237179.719028, token0_amount_usd: 52561.7, token0_symbol: 'smole',
-          token1_address: 'native', token1_amount: 276.577, token1_amount_usd: 52561.7, token1_symbol: 'SOL',
-          first_interaction: false,
-        }],
-        paging: { total_rows_in_page: 1, has_next_page: true, next_object_id: 'CURSOR1' },
-      },
-    };
-    const seen = []; let feedCalls = 0;
-    const on = createCieloLane({
-      apiKey: 'CKEY', now: () => 1_700_000_000_000,
+    const seen = [];
+    const on = createSolSnifferLane({
+      apiKey: 'SKEY',
       fetchImpl: async (url, opts) => {
         seen.push({ url, key: opts.headers['X-API-KEY'] });
-        if (url.includes('/api/v1/feed')) { feedCalls++; return { ok: true, json: async () => FEED_BODY }; }
-        if (url.includes('/api/v1/chains')) return { ok: true, json: async () => ({ status: 'ok', data: ['solana', 'ethereum', 'base'] }) };
-        throw new Error(`unmocked ${url}`);
+        return {
+          ok: true,
+          json: async () => ({
+            tokenData: {
+              score: 87, tokenName: 'Wrapped SOL', tokenSymbol: 'SOL',
+              tokenOverview: { address: MINT },
+              indicatorData: {
+                high: { count: 1, details: JSON.stringify([{ name: 'LP not burned' }]) },
+                moderate: { count: 2, details: { a: {}, b: {} } },
+                low: { details: [{ name: 'x' }, { name: 'y' }, { name: 'z' }] },
+              },
+              auditRisk: { mintDisabled: true, freezeDisabled: true, lpBurned: false, top10Holders: 41.2 },
+            },
+            tokenInfo: { mktCap: 1000, price: 1.5, supplyAmount: 100 },
+          }),
+        };
       },
     });
-    h.eq('cielo: key → configured', on.configured(), true);
-    h.eq('cielo: health on', on.health().on, true);
-    const feed = await on.feed({ chains: 'solana', txTypes: 'swap' });
-    h.eq('cielo: the key rides the X-API-KEY header', seen[0].key, 'CKEY');
-    h.check('cielo: the filters ride the query', seen[0].url.includes('chains=solana') && seen[0].url.includes('txTypes=swap'));
-    h.eq('cielo: one item parses', feed.items.length, 1);
-    h.eq('cielo: the wallet label parses', feed.items[0].walletLabel, 'whale3');
-    h.eq('cielo: the swap side parses', feed.items[0].token0.symbol, 'smole');
-    h.approx('cielo: the USD value parses', feed.items[0].token0.amountUsd, 52561.7, 0.01);
-    h.eq('cielo: unix seconds become ms', feed.items[0].timestampMs, 1711005068000);
-    h.eq('cielo: the paging cursor rides', feed.nextCursor, 'CURSOR1');
-    h.eq('cielo: the page is fresh, not stale', feed.stale, false);
-    await on.feed({ chains: 'solana', txTypes: 'swap' });
-    h.eq('cielo: the same page is cached inside the minute', feedCalls, 1);
-    const chains = await on.chains();
-    h.eq('cielo: the chain list parses', chains.join(','), 'solana,ethereum,base');
+    const facts = await on.tokenFacts(MINT);
+    h.eq('solsniffer: key \u2192 health configured', on.health(), 'configured');
+    h.eq('solsniffer: the mint rides the v2 token path', seen[0].url, `https://solsniffer.com/api/v2/token/${MINT}`);
+    h.eq('solsniffer: the key rides the X-API-KEY header', seen[0].key, 'SKEY');
+    h.eq('solsniffer: the Snifscore parses', facts.snifscore, 87);
+    h.eq('solsniffer: the high count parses (details as JSON string tolerated)', facts.highCount, 1);
+    h.eq('solsniffer: the moderate count parses (details as object tolerated)', facts.moderateCount, 2);
+    h.eq('solsniffer: a missing count falls back to the details list', facts.lowCount, 3);
+    h.eq('solsniffer: the audit facts parse', facts.mintDisabled, true);
+    h.approx('solsniffer: the top-10 share parses', facts.top10Holders, 41.2, 0.001);
+    await on.tokenFacts(MINT);
+    h.eq('solsniffer: the read is cached (100 calls a month is scarce)', seen.length, 1);
 
-    const down = createCieloLane({ apiKey: 'K', fetchImpl: async () => { throw new Error('cielo unreachable'); } });
-    h.eq('cielo: an outage reads as an honest null feed', await down.feed(), null);
-    h.eq('cielo: an outage reads as an honest null chain list', await down.chains(), null);
-    h.eq('cielo: health records the failure', down.health().ok, false);
-
-    const badShape = createCieloLane({
-      apiKey: 'K',
-      fetchImpl: async () => ({ ok: true, json: async () => ({ status: 'error', message: 'nope' }) }),
+    const empty = createSolSnifferLane({
+      apiKey: 'SKEY',
+      fetchImpl: async () => ({ ok: true, json: async () => ({ tokenData: {} }) }),
     });
-    h.eq('cielo: an undocumented payload shape is a failure, not a feed', await badShape.feed(), null);
+    h.eq('solsniffer: an empty payload reads as no facts', await empty.tokenFacts(MINT), null);
+
+    const down = createSolSnifferLane({ apiKey: 'SKEY', fetchImpl: async () => { throw new Error('down'); } });
+    h.eq('solsniffer: an outage reads as an honest null', await down.tokenFacts(MINT), null);
   }
 
-  // ---- Cielo on the health surface ---------------------------------------------------
+  // ---- Cielo (2026-12-17): recent token activity off the free feed ----------------
+  {
+    const off = createCieloLane({ apiKey: '', fetchImpl: noFetch });
+    h.eq('cielo: no key \u2192 not configured', off.configured(), false);
+    h.eq('cielo: no key \u2192 health off', off.health(), 'off');
+    h.eq('cielo: no key \u2192 activity null, no call made', await off.tokenActivity(MINT), null);
+
+    const seen = [];
+    const on = createCieloLane({
+      apiKey: 'CKEY',
+      fetchImpl: async (url, opts) => {
+        seen.push({ url, key: opts.headers['X-API-KEY'] });
+        return {
+          ok: true,
+          json: async () => ({
+            status: 'ok',
+            data: {
+              items: [
+                { wallet: 'Wa11etA', tx_type: 'swap', timestamp: 1700000000, is_sell: false, token0_amount_usd: 100, token1_amount_usd: 100.5 },
+                { wallet: 'Wa11etB', tx_type: 'swap', timestamp: 1700003600, is_sell: true, token0_amount_usd: 50, token1_amount_usd: null },
+                { wallet: 'Wa11etA', tx_type: 'swap', timestamp: 1700007200, is_sell: false, token0_amount_usd: 'nope', token1_amount_usd: 'also-nope' },
+              ],
+              paging: { total_rows_in_page: 3, has_next_page: false },
+            },
+          }),
+        };
+      },
+    });
+    const activity = await on.tokenActivity(MINT);
+    h.eq('cielo: key \u2192 health configured', on.health(), 'configured');
+    h.eq('cielo: the key rides the X-API-KEY header', seen[0].key, 'CKEY');
+    const q = new URL(seen[0].url);
+    h.eq('cielo: the feed path is the documented one', q.pathname, '/api/v1/feed');
+    h.eq('cielo: the token filter rides the query', q.searchParams.get('tokens'), MINT);
+    h.eq('cielo: one chain keeps the query narrow (3 credits)', q.searchParams.get('chains'), 'solana');
+    h.eq('cielo: swaps only', q.searchParams.get('txTypes'), 'swap');
+    h.eq('cielo: the window is 20', q.searchParams.get('limit'), '20');
+    h.eq('cielo: includeMarketCap is never set (it doubles the cost)', q.searchParams.has('includeMarketCap'), false);
+    h.eq('cielo: the swap count summarizes the window', activity.swapCount, 3);
+    h.eq('cielo: buys count from is_sell false', activity.buyCount, 2);
+    h.eq('cielo: sells count from is_sell true', activity.sellCount, 1);
+    h.eq('cielo: distinct wallets count once each', activity.distinctWallets, 2);
+    h.approx('cielo: USD sums token1, falls back to token0, skips non-finite', activity.totalUsd, 150.5, 0.001);
+    h.eq('cielo: the newest swap is named in ms', activity.newestTimestampMs, 1700007200000);
+    await on.tokenActivity(MINT);
+    h.eq('cielo: the read is cached', seen.length, 1);
+
+    const empty = createCieloLane({
+      apiKey: 'CKEY',
+      fetchImpl: async () => ({ ok: true, json: async () => ({ status: 'ok', data: { items: [], paging: {} } }) }),
+    });
+    h.eq('cielo: an empty window reads as no activity', await empty.tokenActivity(MINT), null);
+
+    const down = createCieloLane({ apiKey: 'CKEY', fetchImpl: async () => { throw new Error('down'); } });
+    h.eq('cielo: an outage reads as an honest null', await down.tokenActivity(MINT), null);
+  }
+
+  // ---- Both new lanes on the health surface ---------------------------------------
   {
     const { buildApp, createServer } = require('../server');
     const app = buildApp({ marketKind: 'fixture', dataFile: null });
@@ -183,8 +232,8 @@ async function run() {
     await new Promise((r) => server.listen(0, r));
     try {
       const health = await (await fetch(`http://127.0.0.1:${server.address().port}/api/health`)).json();
-      h.check('cielo: /api/health names the lane', Boolean(health.sources.cielo));
-      h.eq('cielo: …off without its key', health.sources.cielo.on, false);
+      h.eq('solsniffer: /api/health names the lane, off without its key', health.sources.solsniffer, 'off');
+      h.eq('cielo: /api/health names the lane, off without its key', health.sources.cielo, 'off');
     } finally {
       await new Promise((r) => server.close(r));
     }

@@ -65,28 +65,32 @@ async function run() {
   }
 
   {
-    // SolSniffer (2026-12-17): the third safety voice rides the
-    // panel when its lane is handed in, absent when it is not.
+    // SolSniffer + Cielo (2026-12-17): both sections ride the
+    // panel when their lanes are handed in, absent when not.
     const d = createDiligence({
       ...lanes({}),
       solsniffer: {
-        scanForMint: async () => ({
-          snifscore: 87,
-          flags: [{ name: 'LP not locked', level: 'warn' }],
-          topHolders: [{ address: 'Wa11et1111111111111111111111111111111111111', pct: 12.5 }],
-          deployer: 'Dep10yer111111111111111111111111111111111',
-          stale: false,
+        tokenFacts: async () => ({
+          snifscore: 87, highCount: 1, moderateCount: 2, lowCount: 3,
+          mintDisabled: true, freezeDisabled: true, lpBurned: false, top10Holders: 41.2,
+        }),
+      },
+      cielo: {
+        tokenActivity: async () => ({
+          swapCount: 20, buyCount: 12, sellCount: 8, distinctWallets: 15,
+          totalUsd: 12345.5, newestTimestampMs: 1_700_000_000_000,
         }),
       },
     });
     const panel = await d.read('wrapped-sol');
     h.eq('the Snifscore rides the panel', panel.solsniffer.snifscore, 87);
-    h.eq('…with its audit flags', panel.solsniffer.flags.length, 1);
-    h.eq('…and its holder read', panel.solsniffer.topHolders[0].pct, 12.5);
-    h.eq('…and its deployer', panel.solsniffer.deployer, 'Dep10yer111111111111111111111111111111111');
+    h.eq('…with its audit-indicator counts', panel.solsniffer.highCount, 1);
+    h.eq('the Cielo activity rides the panel', panel.cielo.swapCount, 20);
+    h.eq('…with its buy/sell split', panel.cielo.sellCount, 8);
     const bare = createDiligence(lanes({}));
     const barePanel = await bare.read('wrapped-sol');
     h.eq('no sniffer section without its lane', barePanel.solsniffer, null);
+    h.eq('no cielo section without its lane', barePanel.cielo, null);
   }
 
   {
@@ -120,7 +124,9 @@ async function run() {
       const cookie = ver.headers.get('set-cookie').split(';')[0];
       const panel = await (await fetch(`${base}/api/token/diligence?coinId=calm`, { headers: { cookie } })).json();
       h.eq('the route answers with the panel shape', panel.coinId, 'calm');
-      h.check('the shape carries every section', 'goplus' in panel && 'insiders' in panel && 'dev' in panel && 'solanaTracker' in panel);
+      h.check('the shape carries every section', 'goplus' in panel && 'insiders' in panel && 'dev' in panel && 'solanaTracker' in panel && 'solsniffer' in panel && 'cielo' in panel);
+      h.eq('…with the new sections null while unconfigured', panel.solsniffer, null);
+      h.eq('…cielo likewise', panel.cielo, null);
     } finally {
       await new Promise((r) => server.close(r));
     }
