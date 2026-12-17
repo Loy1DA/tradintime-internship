@@ -75,6 +75,18 @@ async function run() {
     h.check('the Apply panel holds NO desk and NO sign-in', !apply.includes('id="desk"') && !apply.includes('connect-btn') && !apply.includes('privy-email'));
   }
   {
+    // The UvU credit (Eric's ruling, 2026-12-16 — the judging hold
+    // lifted early): the About surface credits the Wallet Mirror to
+    // UvU Trades as a SEPARATE, standalone tool — a partner byline,
+    // never wording that makes UvU a feature of TradINTime.
+    const about = sectionOf(html, 'about');
+    h.check('the About panel exists', about.length > 0);
+    h.check('the About panel carries the UvU byline for the Wallet Mirror',
+      about.includes('The Wallet Mirror — the placement read — is by') && about.includes('UvU Trades') && about.includes('a standalone habit-grading tool'));
+    h.check('the byline keeps UvU separate from the league', about.includes('not as part of TradINTime'));
+    h.check('the byline links out to the standalone tool', about.includes('https://paper-desk-tc1w.onrender.com/'));
+  }
+  {
     // The desk exists in exactly one place: the INtUrNvIeW panel.
     h.eq('id="desk" appears exactly once in the document', (html.match(/id="desk"/g) || []).length, 1);
     const interview = sectionOf(html, 'interview');
