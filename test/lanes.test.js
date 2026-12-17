@@ -17,6 +17,7 @@ const { createSolSnifferLane } = require('../lib/market/solsniffer');
 const { createCieloLane } = require('../lib/market/cielo');
 const { createChainedProvider } = require('../lib/marketdata');
 const { createDefiLlamaLane } = require('../lib/market/defillama');
+const { createBinanceLane } = require('../lib/market/binance');
 
 const MINT = 'So11111111111111111111111111111111111111112';
 
@@ -305,6 +306,54 @@ async function run() {
     h.eq('defillama: and its health says the last call failed', lane3.health().ok, false);
   }
 
+  // ---- Binance (WS2): env-gated, health-only, never the public tape ------------------
+  {
+    const off = createBinanceLane({ enabled: false, fetchImpl: noFetch });
+    h.eq('binance: off → health says off', off.health(), 'off');
+    h.eq('binance: off → refresh is a no-op', await off.refresh(), null);
+    h.eq('binance: off → snapshot is null', off.snapshot(), null);
+
+    const tickerRow = (symbol, last, bid, ask) => ({
+      symbol, lastPrice: String(last), priceChangePercent: '1.5', quoteVolume: '123456',
+      bidPrice: String(bid), askPrice: String(ask),
+    });
+    const fetchImpl = async (url) => {
+      if (url.startsWith('https://data-api.binance.vision/api/v3/ticker/24hr')) {
+        return { ok: true, json: async () => ([tickerRow('SOLUSDT', 60, 59.99, 60.01), tickerRow('BTCUSDT', 46000, 45999, 46001), tickerRow('ETHUSDT', 3000, 2999, 3001)]) };
+      }
+      if (url.startsWith('https://fapi.binance.com/')) {
+        return { ok: false, status: 451, json: async () => ({ code: 0, msg: 'restricted location' }) };
+      }
+      throw new Error(`unexpected url ${url}`);
+    };
+    let t = 1_700_000_000_000;
+    const now = () => t;
+    class FakeWS {
+      constructor(url) { this.url = url; this.handlers = {}; FakeWS.instance = this; }
+      addEventListener(name, fn) { this.handlers[name] = fn; }
+      emit(name, ev) { if (this.handlers[name]) this.handlers[name](ev); }
+    }
+    const on = createBinanceLane({ enabled: true, fetchImpl, now, wsImpl: FakeWS });
+    const snap = await on.refresh();
+    h.eq('binance: on → the snapshot names its source', snap.source, 'binance-vision');
+    h.eq('binance: the SOL tape reads the vision host', snap.symbols.SOLUSDT.price, 60);
+    h.eq('binance: the book comes from REST before the stream warms', snap.symbols.SOLUSDT.bookSource, 'rest');
+    h.approx('binance: the spread computes in bps', snap.symbols.SOLUSDT.spreadBps, 3.33, 0.01);
+    h.eq('binance: funding from US egress is honestly null', snap.funding.SOLUSDT.rate, null);
+    h.check('binance: …and the 451 reason rides along', /451/.test(snap.funding.SOLUSDT.error || ''));
+    h.eq('binance: health is the tracker when on', on.health().ok, true);
+    h.eq('binance: the stream is connecting, not yet live', snap.stream, 'connecting');
+
+    // The stream warms: a bookTicker frame takes the book over.
+    t += 16_000; // past the refresh cache — the next refresh re-reads
+    FakeWS.instance.emit('message', { data: JSON.stringify({ stream: 'solusdt@bookTicker', data: { s: 'SOLUSDT', b: '61.00', a: '61.02' } }) });
+    const snap2 = await on.refresh();
+    h.eq('binance: a fresh stream top owns the book', snap2.symbols.SOLUSDT.bookSource, 'stream');
+    h.eq('binance: …at the streamed bid', snap2.symbols.SOLUSDT.bid, 61);
+    h.eq('binance: the stream reports live', snap2.stream, 'live');
+    h.eq('binance: other symbols stay on REST', snap2.symbols.BTCUSDT.bookSource, 'rest');
+  }
+
   // ---- Both new lanes on the health surface ---------------------------------------
   {
     const { buildApp, createServer } = require('../server');
@@ -317,6 +366,7 @@ async function run() {
       h.eq('cielo: /api/health names the lane, off without its key', health.sources.cielo, 'off');
       const conditions = await (await fetch(`http://127.0.0.1:${server.address().port}/api/markets/conditions`)).json();
       h.eq('defillama: a fixture app answers the board honestly — unavailable', conditions.available, false);
+      h.eq('binance: /api/health names the lane, off without BINANCE_LANE=on', health.sources.binance, 'off');
     } finally {
       await new Promise((r) => server.close(r));
     }

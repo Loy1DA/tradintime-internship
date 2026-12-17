@@ -128,6 +128,7 @@ const { createFearGreed } = require('./lib/feargreed');
 const { createSolanaTrackerLane } = require('./lib/market/solanatracker');
 const { createSolSnifferLane } = require('./lib/market/solsniffer');
 const { createCieloLane } = require('./lib/market/cielo');
+const { createBinanceLane } = require('./lib/market/binance');
 const { createSeasonGate, PRESEASON_CREATION_MESSAGE, resolveCycleDays, CYCLE_DAYS } = require('./lib/season');
 const { createMirror } = require('./lib/wallet/mirror');
 const { createAccessGate } = require('./lib/access');
@@ -286,6 +287,13 @@ function buildApp({
   // section for it. Both feed the diligence panel only.
   const solsniffer = createSolSnifferLane({ now });
   const cielo = createCieloLane({ now });
+  // Binance (WS2): env-gated (BINANCE_LANE=on) and health-only —
+  // built either way; off, it is never called and health says
+  // 'off'. It feeds NOTHING user-facing: no route, no chain, no
+  // UI. Eric's commercial-display terms call is still his to
+  // make; the lane exists to answer the reachability question
+  // from the app's own egress (see lib/market/binance.js).
+  const binance = createBinanceLane({ now });
   // Watchlist + alerts (lib/alerts.js): poller-based, swept by the
   // same production interval as the plan engine.
   const alerts = createAlertEngine({ store, market, wallet, now });
@@ -311,7 +319,7 @@ function buildApp({
   // tests build apps freely without arming timers.
   const backups = stateFile ? createBackupScheduler({ file: stateFile, now }) : null;
   const fearGreedLane = fearGreed || createFearGreed({ now });
-  return { proofs, providers, store, market, desk, internship, wallet, mirror, solsniffer, cielo, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
+  return { proofs, providers, store, market, desk, internship, wallet, mirror, solsniffer, cielo, binance, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
 }
 
 function readCookie(req, name) {
@@ -434,6 +442,7 @@ function createServer(app) {
             ...(app.safety && typeof app.safety.health === 'function' ? app.safety.health() : {}),
             ...(app.solsniffer && typeof app.solsniffer.health === 'function' ? { solsniffer: app.solsniffer.health() } : {}),
             ...(app.cielo && typeof app.cielo.health === 'function' ? { cielo: app.cielo.health() } : {}),
+            ...(app.binance && typeof app.binance.health === 'function' ? { binance: app.binance.health() } : {}),
           },
         });
       }
@@ -965,6 +974,10 @@ if (require.main === module) {
   const sweep = setInterval(() => {
     app.orders.tick().catch((err) => console.error('plan engine sweep failed', err));
     if (app.alerts) app.alerts.tick().catch((err) => console.error('alert engine sweep failed', err));
+    // The Binance lane warms itself on the sweep — a no-op while
+    // BINANCE_LANE is off, so its /api/health entry reflects the
+    // app's real egress when Eric turns it on.
+    if (app.binance) app.binance.refresh().catch(() => { /* health carries the failure */ });
   }, 30_000);
   if (sweep.unref) sweep.unref();
   process.on('SIGTERM', () => {

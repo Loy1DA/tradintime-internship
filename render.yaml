@@ -57,4 +57,10 @@ services:
       # SEASON_CYCLE_DAYS, redeploy, and the production state
       # file resumes untouched; the .dryrun.json file is inert
       # and deletable.
+      # BINANCE_LANE is likewise NOT set here: the WS2 Binance
+      # evaluation lane stays off until Eric makes the
+      # commercial-display terms call. Setting BINANCE_LANE=on
+      # in the dashboard turns on a health-visible read of the
+      # data-only hosts (data-api.binance.vision) — it feeds no
+      # route, no chain, and no page.
 

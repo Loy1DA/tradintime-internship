@@ -37,7 +37,7 @@ git clone https://github.com/Loy1DA/tradintime-internship
 cd tradintime-internship
 cp .env.example .env        # every value is optional — the desk runs keyless
 npm start                   # → http://localhost:3100
-npm test                    # 1915 checks, all must pass, no live API key needed
+npm test                    # 1931 checks, all must pass, no live API key needed
 ```
 
 Zero runtime dependencies; Node ≥ 18. `.env.example` lists every variable
@@ -196,7 +196,12 @@ and an unconfigured lane is never called) ·
 lanes added 2026-12-17: SolSniffer's Snifscore + audit counts, Cielo's
 recent token activity; neither is set in production yet) ·
 `TELEGRAM_BOT_TOKEN` (optional — direct Telegram alert delivery, only
-when a trader also sets their chat id).
+when a trader also sets their chat id) · `BINANCE_LANE` (WS2 —
+`on` enables the Binance evaluation lane: a health-visible read
+of the data-only vision hosts for the SOL/BTC/ETH tape and book,
+funding attempted and reported honestly — fapi refuses US
+egress with HTTP 451. It feeds no route, no chain, and no page;
+default off, pending Eric's commercial-display terms call).
 
 ### The dry-run clock (SEASON_CYCLE_DAYS)
 
@@ -364,7 +369,7 @@ The desk's working tools, all built on lanes the app already ran:
 ## Tests
 
 ```bash
-npm test                  # 1915 checks, all must pass, NO live API key needed
+npm test                  # 1931 checks, all must pass, NO live API key needed
 ```
 
 Thirty-two suites (plain Node, zero dependencies, every check
