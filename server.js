@@ -30,6 +30,11 @@
  *       CYCLE_OPENS_AT        → ISO timestamp for when trading opens
  *                               (default: Paper Cycle 1, Jan 4 2027,
  *                               00:00 America/New_York — lib/season.js)
+ *       SEASON_CYCLE_DAYS     → dry-run lever: compresses the cycle
+ *                               length in days (boundaries stay at
+ *                               midnight ET) so a short run can cross
+ *                               a boundary; UNSET = the canon 28 and
+ *                               nothing changes (lib/season.js)
  *       PRESEASON_OPERATORS   → comma-separated wallet addresses
  *                               exempt from the pre-season gate
  *                               (Eric's test accounts). UNSET = no
