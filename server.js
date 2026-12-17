@@ -103,6 +103,7 @@ const { createSolanaTrackerLane } = require('./lib/market/solanatracker');
 const { createSeasonGate, PRESEASON_CREATION_MESSAGE } = require('./lib/season');
 const { createMirror } = require('./lib/wallet/mirror');
 const { createAccessGate } = require('./lib/access');
+const { createWindowLimiter } = require('./lib/ratelimit');
 
 const COOKIE = 'internship_proof';
 
@@ -316,6 +317,29 @@ function createServer(app) {
   // already holding the access cookie.
   const access = createAccessGate();
 
+  // Auth rate limits (Audit52, P1-12: no limits anywhere — 3,000
+  // challenges in 1.25 s were all held in memory). The sign-in
+  // endpoints (challenge, verify, the Privy precheck) share one
+  // per-IP window sized for humans — a sign-in is one challenge
+  // plus one verify, with room for fat-fingered retries — and one
+  // global window as the flood backstop. A refused attempt gets a
+  // 429 with a human sentence and a Retry-After.
+  const authLimiter = createWindowLimiter({ limit: 60, windowMs: 60_000 });
+  const authGlobalLimiter = createWindowLimiter({ limit: 600, windowMs: 60_000 });
+  const clientIp = (req) => {
+    const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    return fwd || (req.socket && req.socket.remoteAddress) || 'unknown';
+  };
+  const authRateOk = (req, res) => {
+    const a = authLimiter.hit(clientIp(req));
+    const g = authGlobalLimiter.hit('all');
+    if (a.allowed && g.allowed) return true;
+    const retryMs = Math.max(a.allowed ? 0 : a.retryAfterMs, g.allowed ? 0 : g.retryAfterMs);
+    send(res, 429, { error: { code: 'RATE_LIMITED', reason: 'Too many sign-in attempts — wait a moment and try again.' } },
+      { 'retry-after': String(Math.ceil(retryMs / 1000)) });
+    return false;
+  };
+
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host}`);
     const p = url.pathname;
@@ -422,12 +446,14 @@ function createServer(app) {
         });
       }
       if (p === '/api/auth/challenge' && req.method === 'POST') {
+        if (!authRateOk(req, res)) return;
         const body = await readJson(req);
         const provider = app.providers.get(body.provider || 'phantom');
         const domain = String(req.headers.host || 'localhost');
         return send(res, 200, provider.begin({ address: body.address, domain }));
       }
       if (p === '/api/auth/verify' && req.method === 'POST') {
+        if (!authRateOk(req, res)) return;
         const body = await readJson(req);
         const provider = app.providers.get(body.provider || 'phantom');
         const r = await provider.finish({ address: body.address, message: body.message, signature: body.signature, accessToken: body.accessToken, previousToken: readCookie(req, COOKIE) });
@@ -449,6 +475,7 @@ function createServer(app) {
         return send(res, 200, { address: r.address, expiresAt: r.expiresAt, accountPending }, { 'set-cookie': cookieFor(req, r.token, 24 * 60 * 60) });
       }
       if (p === '/api/auth/privy/precheck' && req.method === 'POST') {
+        if (!authRateOk(req, res)) return;
         // The email flow's creation check, asked BEFORE any wallet
         // exists: does this Privy user already hold a Solana wallet,
         // and may a new account/wallet be created right now? The
