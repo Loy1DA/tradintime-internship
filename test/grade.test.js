@@ -185,6 +185,92 @@ async function run() {
     h.eq('so the verdict is fail — by the floor, not the grade', grade.passed, false);
   }
 
+  // ---- dust opens do not count toward the grade minimum (Audit52 P0-2) ----------------------
+  {
+    const world = makeWorld();
+    const addr = signIn(world, makeWallet());
+    // Ten perfectly disciplined rounds — at one cent each. Habits
+    // immaculate, sizes dust: the audit laundered a pass exactly
+    // this way, dust first to complete the window.
+    for (let i = 0; i < 10; i++) {
+      const id = `dust${i}`;
+      calmCoin(world, id);
+      await world.desk.openTrade(addr, { coinId: id, sizeUsd: 0.01, targetPct: 0.2, stopPct: 0.05 });
+      world.advance(HOUR);
+      world.market.setPrice(id, 125);
+      const pos = world.store.accountFor(addr).positions.find((p) => p.coinId === id);
+      await world.desk.closeTrade(addr, { positionId: pos.id, sellPct: 100 });
+      world.advance(HOUR);
+    }
+    const grade = world.internship.finalize(addr);
+    h.eq('dust opens complete windows but the grade does not count', grade.graded, false);
+    h.eq('the real-open count is zero', grade.bigOpens, 0);
+    h.check('the reason names the $10 line', grade.reasons.some((r) => /opens of \$10\+/.test(r)));
+    h.eq('verdict: fail', grade.passed, false);
+  }
+  {
+    const world = makeWorld();
+    const addr = signIn(world, makeWallet());
+    for (let i = 0; i < 9; i++) await disciplinedRound(world, addr, `mix${i}`);
+    // The tenth "open" is dust — it cannot complete the sample.
+    calmCoin(world, 'mixdust');
+    await world.desk.openTrade(addr, { coinId: 'mixdust', sizeUsd: 0.01, targetPct: 0.2, stopPct: 0.05 });
+    const grade = world.internship.finalize(addr);
+    h.eq('9 real opens + dust still does not count', grade.graded, false);
+    h.eq('the real-open count is 9', grade.bigOpens, 9);
+  }
+
+  // ---- open losers are graded at the mark (Audit52 P1-2) --------------------------------------
+  {
+    const world = makeWorld();
+    const addr = signIn(world, makeWallet());
+    for (let i = 0; i < 10; i++) {
+      const id = `held${i}`;
+      calmCoin(world, id);
+      await world.desk.openTrade(addr, { coinId: id, sizeUsd: 200, targetPct: 0.2, stopPct: 0.05 });
+      world.advance(HOUR);
+    }
+    // Every position crashes to −80% and is HELD — never closed.
+    for (let i = 0; i < 10; i++) world.market.setPrice(`held${i}`, 20);
+    await world.desk.observeOwnPositions(addr); // the desk sees the crash (marks + breach events)
+    const grade = world.internship.finalize(addr);
+    h.eq('all ten positions were marked at finalize', grade.virtualCloses, 10);
+    h.check('a held loser no longer grades 100', grade.total < 100);
+    h.check('the mark carries the plan-ignored finding', grade.windows[0].findings.some((f) => f.id === 'plan-ignored-stop'));
+    h.eq('virtual closes count toward NO bar: closes stay 0', grade.bars.closes.actual, 0);
+    h.eq('and realized stays what was really realized', grade.bars.realized.actual, 0);
+    const acct = world.store.accountFor(addr);
+    h.eq('no close records were written by the mark', acct.trades.filter((t) => t.type === 'close').length, 0);
+    h.eq('the positions themselves are untouched by grading', acct.positions.length, 10);
+  }
+
+  // ---- closes are never gated, not even by status (Audit52 P1-3) -------------------------------
+  {
+    const world = makeWorld();
+    const addr = signIn(world, makeWallet());
+    calmCoin(world, 'left');
+    await world.desk.openTrade(addr, { coinId: 'left', sizeUsd: 200, targetPct: 0.2, stopPct: 0.05 });
+    const grade = world.internship.finalize(addr); // fails (sample too small) → status 'ta'
+    h.eq('the attempt failed as expected', grade.passed, false);
+    h.eq('status is ta', world.store.accountFor(addr).status, 'ta');
+    const pos = world.store.accountFor(addr).positions[0];
+    const rec = await world.desk.closeTrade(addr, { positionId: pos.id, sellPct: 100 });
+    h.eq('a TA-routed intern can still close the leftover position', rec.type, 'close');
+    h.eq('the position is gone', world.store.accountFor(addr).positions.length, 0);
+  }
+  {
+    const world = makeWorld();
+    const addr = signIn(world, makeWallet());
+    for (let i = 0; i < 10; i++) await disciplinedRound(world, addr, `pass${i}`);
+    calmCoin(world, 'spare');
+    await world.desk.openTrade(addr, { coinId: 'spare', sizeUsd: 200, targetPct: 0.2, stopPct: 0.05 });
+    const grade = world.internship.finalize(addr);
+    h.eq('the attempt passed', grade.passed, true);
+    const pos = world.store.accountFor(addr).positions.find((p) => p.coinId === 'spare');
+    const rec = await world.desk.closeTrade(addr, { positionId: pos.id, sellPct: 100 });
+    h.eq('a WuRkFoRsE member can still close the leftover position', rec.type, 'close');
+  }
+
   // ---- the attempts ledger + the Academy lock (Audit52 P1-4 + P0-1) -------------------------
   {
     const { createStore } = require('../lib/store');

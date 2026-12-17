@@ -47,6 +47,8 @@ async function run() {
     h.eq('the position is gone', acct.positions.length, 0);
     const close = acct.trades.find((t) => t.type === 'close');
     h.eq('the ledger record carries the trigger', close.trigger, 'take-profit');
+    h.eq('an engine take-profit is judged past target (P1-1)', close.planVerdict, 'past target');
+    h.check('the record carries the target-taken note', close.findings.some((f) => f.id === 'target-taken'));
     h.approx('the exit paid target money', acct.cash, 10_000 - 500 + 625, 0.02);
   }
 
@@ -61,6 +63,14 @@ async function run() {
     h.eq('the stop fires the exit', s.planExits.length, 1);
     h.eq('the trigger is the stop', s.planExits[0].trigger, 'stop-loss');
     h.approx('the exit cut the loss at the stop zone', w.store.accountFor(addr).cash, 10_000 - 500 + 445, 0.02);
+    // Audit52 P1-1: the engine's own stop-out used to be judged
+    // 'through stop' and punished as a plan ignored — the most
+    // disciplined exit the desk produces scored as a violation.
+    const close = w.store.accountFor(addr).trades.find((t) => t.type === 'close');
+    h.eq('an engine stop-out is judged on plan, not through it (P1-1)', close.planVerdict, 'on plan');
+    h.check('the record carries the plan-executed note', close.findings.some((f) => f.id === 'plan-executed-stop'));
+    h.check('and no plan-ignored finding', !close.findings.some((f) => f.id === 'plan-ignored-stop'));
+    h.check('and no stop-blown-through finding', !close.findings.some((f) => f.id === 'stop-blown-through'));
   }
 
   // ---- Trailing stop: rides the peak, exits on the give-back ---------------------

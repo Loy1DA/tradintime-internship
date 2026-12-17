@@ -183,6 +183,29 @@ async function run() {
     h.eq('stop honored is a 0-point note', byId(honored.findings, 'stop-honored', 5)[0].points, 0);
   }
 
+  // ---- closes: engine-executed exits are judged on plan (Audit52 P1-1) ---------------------------------------------------
+  {
+    const breached = {
+      coinId: 'tok', entryPrice: 100, plan: { targetPct: 0.2, stopPct: -0.05 }, lots: [],
+      events: [{ ts: T0 - 30 * 60_000, kind: 'stop-breached', price: 94, stopPrice: 95, overshootPct: 1 }],
+    };
+    // The same numbers that punish a MANUAL exit past the stop…
+    const manual = D.closeFindings({ position: breached, exitPrice: 93, snapshot: snap(), pnl: -7, pnlFrac: -0.07, sellPct: 100, fullExit: true, now: T0 });
+    h.eq('a manual exit past the stop is through stop', manual.planVerdict, 'through stop');
+    // …read as the plan working when the ENGINE made the exit.
+    const engine = D.closeFindings({ position: breached, exitPrice: 93, snapshot: snap(), pnl: -7, pnlFrac: -0.07, sellPct: 100, fullExit: true, now: T0, trigger: 'stop-loss' });
+    h.eq('an engine stop-out is judged on plan', engine.planVerdict, 'on plan');
+    h.eq('no plan-ignored deduction for the engine exit', byId(engine.findings, 'plan-ignored-stop').length, 0);
+    h.eq('no blown-through deduction for the engine exit', byId(engine.findings, 'stop-blown-through').length, 0);
+    h.eq('the plan-executed note stands instead, at 0 points', byId(engine.findings, 'plan-executed-stop', 5)[0].points, 0);
+    const trail = D.closeFindings({ position: { coinId: 'tok', entryPrice: 100, plan: { trailingStopPct: 0.1 }, events: [], lots: [] }, exitPrice: 92, snapshot: snap(), pnl: -8, pnlFrac: -0.08, sellPct: 100, fullExit: true, now: T0, trigger: 'trailing-stop' });
+    h.eq('a trailing-stop exit is on plan too', trail.planVerdict, 'on plan');
+    // A take-profit fill that slips a hair under the target still counts as taken.
+    const tp = D.closeFindings({ position: { coinId: 'tok', entryPrice: 100, plan: { targetPct: 0.2, stopPct: -0.1 }, events: [], lots: [] }, exitPrice: 119, snapshot: snap(), pnl: 19, pnlFrac: 0.19, sellPct: 100, fullExit: true, now: T0, trigger: 'take-profit' });
+    h.eq('an engine take-profit is past target even a hair under it', tp.planVerdict, 'past target');
+    h.eq('and earns the target-taken note', byId(tp.findings, 'target-taken', 5).length, 1);
+  }
+
   // ---- closes: round-tripped --------------------------------------------------------------------------------------------
   {
     const reached = {
