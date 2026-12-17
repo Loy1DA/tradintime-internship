@@ -551,7 +551,10 @@ async function loadChart(coinId, tf) {
   if (!chartApi) {
     chartApi = window.LightweightCharts.createChart(host, {
       width: host.clientWidth || 640, height: 260,
-      layout: { background: { color: 'transparent' }, textColor: '#5d4a26' },
+      // attributionLogo pinned ON (WS2): the library is TradingView's,
+      // Apache-2.0, and its attribution is part of the deal — never
+      // let a future options edit silently switch it off.
+      layout: { background: { color: 'transparent' }, textColor: '#5d4a26', attributionLogo: true },
       grid: { vertLines: { color: 'rgba(93,74,38,0.12)' }, horzLines: { color: 'rgba(93,74,38,0.12)' } },
       timeScale: { timeVisible: true },
     });
@@ -693,7 +696,7 @@ function showTokenDetail(coinId) {
       ? `<p class="flag">${esc(c.viewOnlyReason || 'This token cannot be traded yet.')}</p>`
       : `<p>Price: <strong>${fmtUsd(c.current_price)}</strong> · 24h: <span class="${(c.price_change_percentage_24h || 0) >= 0 ? 'pos' : 'neg'}">${fmtPct(c.price_change_percentage_24h)}</span></p>` +
         (spark.length >= 2 ? `<p>${sparkSvg(spark)} <span class="muted">7 days, hourly${c.sparklineSource ? ` · history via ${esc(c.sparklineSource)}` : ''}</span></p>` : '') +
-        `<div class="chart-box"><div class="row">${['15m', '1h', '4h', '1d'].map((tf) => `<button type="button" data-tf="${tf}" class="${tf === chartTf ? 'chip-on' : ''}">${tf}</button>`).join(' ')}</div><div id="td-chart"></div><p class="muted" id="td-chart-note"></p></div>` +
+        `<div class="chart-box"><div class="row">${['15m', '1h', '4h', '1d'].map((tf) => `<button type="button" data-tf="${tf}" class="${tf === chartTf ? 'chip-on' : ''}">${tf}</button>`).join(' ')}</div><div id="td-chart"></div><p class="muted" id="td-chart-note"></p><p class="muted chart-credit">Chart by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> (Lightweight Charts™, Apache-2.0)</p></div>` +
         detailStatsHtml(c) +
         lifecycleHtml(c) +
         (c.newLaunch ? `<p class="flag">NEW LAUNCH${c.launchedAt ? ` — ${esc(ageLabel(c.launchedAt))}` : ''}. Fresh tokens are the wildest water in the market: size like it.</p>` : '') +
@@ -1533,7 +1536,7 @@ async function piLoadChart(coinId, tf) {
   if (!piChartApi) {
     piChartApi = window.LightweightCharts.createChart(host, {
       width: host.clientWidth || 640, height: 260,
-      layout: { background: { color: 'transparent' }, textColor: '#5d4a26' },
+      layout: { background: { color: 'transparent' }, textColor: '#5d4a26', attributionLogo: true },
       grid: { vertLines: { color: 'rgba(93,74,38,0.12)' }, horzLines: { color: 'rgba(93,74,38,0.12)' } },
       timeScale: { timeVisible: true },
     });
