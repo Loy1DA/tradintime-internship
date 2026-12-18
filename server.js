@@ -350,6 +350,7 @@ function buildApp({
     solanaTracker: createSolanaTrackerLane({ now }),
     solsniffer,
     cielo,
+    chainReads,
   });
   // State backups (lib/backups.js): the store already took its boot
   // snapshot inside createStore; this scheduler adds the hourly and

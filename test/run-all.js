@@ -41,6 +41,7 @@ const suites = [
   require('./screener.test'),
   require('./portfolio.test'),
   require('./deadmarket-alerts.test'),
+  require('./holders.test'),
 ];
 
 (async () => {

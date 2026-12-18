@@ -736,6 +736,17 @@ function diligenceHtml(d) {
       parts.push(g.flagsAll.map((f) => `<p class="flag">${esc(f.name)}${f.level ? ` (${esc(f.level)})` : ''}</p>`).join(''));
     }
   }
+  if (d.holders && d.holders.accounts && d.holders.accounts.length) {
+    const hd = d.holders;
+    const bits = [];
+    if (hd.top1Pct != null) bits.push(`largest account <strong>${hd.top1Pct}%</strong> of supply`);
+    if (hd.top5Pct != null) bits.push(`top 5 hold <strong>${hd.top5Pct}%</strong>`);
+    if (hd.top10Pct != null) bits.push(`top 10 hold <strong>${hd.top10Pct}%</strong>`);
+    parts.push(`<p class="muted">Holder structure (the chain itself, via ${esc(hd.lane || 'RPC')}): ${bits.join(' · ')}.</p>` +
+      `<table><tr><th>#</th><th>Token account</th><th>Amount</th><th>Share</th></tr>${hd.accounts.slice(0, 10).map((a, i) => `
+        <tr><td>${i + 1}</td><td>${esc(String(a.tokenAccount).slice(0, 8))}…</td><td>${fmtAmt(a.amountUi)}</td><td>${a.sharePct != null ? `${a.sharePct}%` : '—'}</td></tr>`).join('')}</table>` +
+      `<p class="muted">${esc(hd.note || '')}</p>`);
+  }
   if (d.lpLockedPct != null) parts.push(`<p class="muted">Liquidity locked: <strong>${Number(d.lpLockedPct).toFixed(0)}%</strong> (via RugCheck).</p>`);
   if (d.insiders && d.insiders.networks) {
     parts.push(insiderFlagLinesClient(d.insiders));
