@@ -1417,7 +1417,7 @@ async function renderAlerts() {
   const rules = data.alerts || [];
   $('alerts-list').innerHTML = rules.length ? `<table><tr><th>Kind</th><th>Token</th><th>Terms</th><th>Last fired</th><th></th></tr>${rules.map((r) => `
     <tr><td>${esc(r.kind)}</td><td>${esc(r.coinId || 'your wallet')}</td>
-    <td>${r.kind === 'price-move' ? `${r.pct}% in ${Math.round(r.windowMs / 60000)}m (${esc(r.direction)})` : r.kind === 'price-cross' ? `${esc(r.direction)} ${fmtUsd(r.targetPrice)}` : 'new transactions'}</td>
+    <td>${r.kind === 'price-move' ? `${r.pct}% in ${Math.round(r.windowMs / 60000)}m (${esc(r.direction)})` : r.kind === 'price-cross' ? `${esc(r.direction)} ${fmtUsd(r.targetPrice)}` : r.kind === 'dead-market' ? 'fires once when the lanes confirm the market is dead' : 'new transactions'}</td>
     <td>${r.lastFiredAt ? esc(new Date(r.lastFiredAt).toLocaleString()) : '<span class="muted">never</span>'}</td>
     <td><button data-del-alert="${esc(r.id)}">Delete</button></td></tr>`).join('')}</table>`
     : '<p class="muted">No alerts set.</p>';
