@@ -1562,6 +1562,31 @@ function piTrendingRowHtml(coin) {
     `<div class="mb-line2"><span class="mb-tags">trending #${coin.rank} · not in the served list — tap to look it up</span><span class="mb-chg ${(coin.change24h || 0) >= 0 ? 'pos' : 'neg'}">${fmtPct(coin.change24h)}</span></div></div>`;
 }
 
+async function renderPiScreener() {
+  // The screener (/api/markets/screener): the served universe cut
+  // server-side — floors, sorts, trending ranks, and the signed-in
+  // trader's own stars. Public like the board it sits under.
+  const host = $('ps-results');
+  if (!host) return;
+  const q = new URLSearchParams();
+  const liq = Number($('ps-liq').value); if (liq > 0) q.set('minLiq', String(liq));
+  const mcap = Number($('ps-mcap').value); if (mcap > 0) q.set('minMcap', String(mcap));
+  const vol = Number($('ps-vol').value); if (vol > 0) q.set('minVol', String(vol));
+  q.set('sort', $('ps-sort').value || 'trending');
+  if ($('ps-trending').checked) q.set('trendingOnly', '1');
+  if ($('ps-watch').checked) q.set('watchOnly', '1');
+  host.innerHTML = '<p class="muted">Screening…</p>';
+  try {
+    const r = await api(`/api/markets/screener?${q.toString()}`);
+    const rows = r.rows || [];
+    host.innerHTML = `<p class="muted">${r.total} token(s) pass${r.stale ? ' · the board is serving its last good read (stale)' : ''}.</p>` +
+      (rows.length ? rows.map((c) => `<div class="mb-item">
+        <div class="mb-line1"><span class="mb-name">${esc(c.name)} (${esc(String(c.symbol || '').toUpperCase())})${c.watched ? ' ★' : ''}</span><span class="mb-dots" aria-hidden="true"></span><span class="mb-price">${c.dead ? 'dead' : fmtUsd(c.price)}</span></div>
+        <div class="mb-line2"><span class="mb-tags">${[c.trendingRank ? `trending #${c.trendingRank}` : null, c.liquidity != null ? `liq ${fmtUsd(c.liquidity)}` : null, c.marketCap != null ? `cap ${fmtUsd(c.marketCap)}` : null, c.volume24h != null ? `vol ${fmtUsd(c.volume24h)}` : null].filter(Boolean).join(' · ')}</span><span class="mb-chg ${(c.change24h || 0) >= 0 ? 'pos' : 'neg'}">${c.change24h != null ? fmtPct(c.change24h) : '—'}</span></div>
+      </div>`).join('') : '<p class="muted">Nothing passes those floors in the served list right now.</p>');
+  } catch (e) { host.innerHTML = `<p class="muted">The screener is unavailable right now (${esc(e.message)}).</p>`; }
+}
+
 function renderPriceIndex() {
   const host = $('pi-index');
   if (!host) return;
@@ -1715,6 +1740,9 @@ const PriceIndex = {
   },
 };
 if (typeof window !== 'undefined') window.PriceIndex = PriceIndex;
+
+const psRunEl = $('ps-run');
+if (psRunEl) psRunEl.addEventListener('click', renderPiScreener);
 
 const piSearchEl = $('pi-search');
 if (piSearchEl) piSearchEl.addEventListener('input', (e) => {

@@ -138,6 +138,7 @@ const { createChainReads } = require('./lib/wallet/chainreads');
 const { sizeForRisk, portfolioRisk } = require('./lib/sizing');
 const { summarizeTrades, formatTaxSummary } = require('./lib/taxsummary');
 const { createJournal } = require('./lib/journal');
+const { screen } = require('./lib/screener');
 const { createAccessGate } = require('./lib/access');
 const { createWindowLimiter } = require('./lib/ratelimit');
 const { clientIpFor } = require('./lib/clientip');
@@ -648,6 +649,26 @@ function createServer(app) {
           try { await app.safety.annotate(payload.markets); } catch { /* badges are decoration */ }
         }
         return send(res, 200, payload);
+      }
+      if (p === '/api/markets/screener' && req.method === 'GET') {
+        // The screener (lib/screener.js): the served universe,
+        // filtered server-side, with trending ranks and — when a
+        // session rides along — the caller's watchlist stars.
+        // Public like the markets list (looking was never gated);
+        // the proof is read softly and its absence only costs
+        // the stars, never the screen.
+        let address = null;
+        try { address = app.proofs.check(readCookie(req, COOKIE)); } catch { address = null; }
+        const payload = await app.market.getMarkets();
+        const trending = typeof app.market.getTrending === 'function'
+          ? await app.market.getTrending().catch(() => new Map()) : new Map();
+        const account = address ? app.store.getAccount(address) : null;
+        const q = Object.fromEntries(url.searchParams.entries());
+        return send(res, 200, {
+          ...screen(payload.markets, { trending, watchlist: account ? account.watchlist : [], query: q }),
+          fetchedAt: payload.fetchedAt || null,
+          stale: Boolean(payload.stale),
+        });
       }
       if (p === '/api/markets/search' && req.method === 'GET') {
         // Search reaches past the served list into the lanes' full

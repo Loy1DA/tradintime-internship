@@ -1410,6 +1410,29 @@
             <p id="pi-status" class="mb-status">The board is being written…</p>
             <div id="pi-index"></div>
             <div class="mb-feature">
+              <h3 class="mb-sec"><span>The Screener</span></h3>
+              <p class="muted">The whole served list, cut your way — floors on liquidity, market cap and 24h volume, sorted how you like. A row priced at zero is a dead market and says so.</p>
+              <div class="row screener-filters">
+                <label>Min liquidity ($) <input id="ps-liq" type="number" min="0" step="any" placeholder="any"></label>
+                <label>Min market cap ($) <input id="ps-mcap" type="number" min="0" step="any" placeholder="any"></label>
+                <label>Min 24h volume ($) <input id="ps-vol" type="number" min="0" step="any" placeholder="any"></label>
+                <label>Sort
+                  <select id="ps-sort">
+                    <option value="trending">trending</option>
+                    <option value="mcap">market cap</option>
+                    <option value="volume">24h volume</option>
+                    <option value="change">24h move</option>
+                    <option value="price">price</option>
+                    <option value="desk">desk order</option>
+                  </select>
+                </label>
+                <label><input id="ps-trending" type="checkbox"> trending only</label>
+                <label><input id="ps-watch" type="checkbox"> ★ watchlist only</label>
+                <button type="button" id="ps-run">Screen</button>
+              </div>
+              <div id="ps-results"><p class="muted">Press Screen — the board cuts the list for you.</p></div>
+            </div>
+            <div class="mb-feature">
               <h3 class="mb-sec"><span>Featured</span></h3>
               <h4 id="pi-chart-title" class="mb-feature-name">The chart</h4>
               <div class="chart-box">
