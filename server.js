@@ -133,6 +133,8 @@ const { createPhoenixLane } = require('./lib/market/phoenix');
 const { createNewsWire } = require('./lib/newswire');
 const { createSeasonGate, PRESEASON_CREATION_MESSAGE, resolveCycleDays, CYCLE_DAYS } = require('./lib/season');
 const { createMirror } = require('./lib/wallet/mirror');
+const { createRpcClient } = require('./lib/wallet/rpc');
+const { createChainReads } = require('./lib/wallet/chainreads');
 const { sizeForRisk, portfolioRisk } = require('./lib/sizing');
 const { summarizeTrades, formatTaxSummary } = require('./lib/taxsummary');
 const { createAccessGate } = require('./lib/access');
@@ -284,7 +286,18 @@ function buildApp({
   // no timers, so tests drive tick() by hand.
   const orders = createPlanEngine({ store, desk, market, now, season: seasonGate });
   const internship = createInternship({ store, desk, now, season: seasonGate });
-  const wallet = createWalletData({ ...resolveWalletDataConfig(walletData), now });
+  const walletCfg = resolveWalletDataConfig(walletData);
+  const wallet = createWalletData({ ...walletCfg, now });
+  // Raw chain reads (lib/wallet/chainreads.js) for the safety
+  // surfaces — the approvals checker and the diligence panel's
+  // holder breakdown. Same lanes, same order as the wallet data:
+  // an injected rpc (tests) is reused, never shadowed.
+  const rpcClient = walletCfg.rpc || createRpcClient({
+    heliusApiKey: walletCfg.heliusApiKey, quicknodeUrl: walletCfg.quicknodeUrl,
+    alchemyApiKey: walletCfg.alchemyApiKey, rpcUrl: walletCfg.rpcUrl,
+    fetchImpl: walletCfg.fetchImpl, now,
+  });
+  const chainReads = createChainReads({ rpc: rpcClient });
   const mirror = createMirror({ wallet, now });
   // SolSniffer + Cielo (2026-12-17): env-gated lanes in the
   // Solana Tracker shape — built either way; unconfigured each
@@ -333,7 +346,7 @@ function buildApp({
   // tests build apps freely without arming timers.
   const backups = stateFile ? createBackupScheduler({ file: stateFile, now }) : null;
   const fearGreedLane = fearGreed || createFearGreed({ now });
-  return { proofs, providers, store, market, desk, internship, wallet, mirror, solsniffer, cielo, binance, phoenix, newswire: wire, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
+  return { proofs, providers, store, market, desk, internship, wallet, mirror, chainReads, solsniffer, cielo, binance, phoenix, newswire: wire, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
 }
 
 function readCookie(req, name) {
@@ -857,6 +870,16 @@ function createServer(app) {
         const coinId = String(url.searchParams.get('coinId') || '');
         if (!coinId) throw new AppError('BAD_REQUEST', 'A coin id is required.');
         return send(res, 200, await app.diligence.read(coinId));
+      }
+      if (p === '/api/wallet/approvals' && req.method === 'GET') {
+        // The approvals / revoke checker (lib/wallet/chainreads.js):
+        // the session's OWN wallet's token delegations, read over
+        // the RPC lanes. Same law as the overview and the Mirror —
+        // the address comes from the proof, never from the request.
+        // Read-only by construction: the lanes cannot transact,
+        // and the answer teaches what to revoke in the wallet app.
+        const address = gate(req, res); if (!address) return;
+        return send(res, 200, await app.chainReads.delegations(address));
       }
       if (p === '/api/wallet/mirror' && req.method === 'GET') {
         // The Wallet Mirror — the placement read (RemBo's engine,

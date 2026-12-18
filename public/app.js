@@ -419,6 +419,27 @@ async function renderWallet() {
       <tr><td>${esc(String(a.signature).slice(0, 8))}…</td><td>${a.blockTime ? esc(new Date(a.blockTime).toLocaleString()) : '—'}</td><td>${a.failed ? '<span class="neg">failed</span>' : '<span class="pos">ok</span>'}</td></tr>`).join('')}</table>`
       : '<p class="muted">No on-chain activity in the last 30 days.</p>') +
     ((w.degraded || []).length ? `<p class="muted">Unavailable this read: ${w.degraded.map(esc).join(', ')}.</p>` : '');
+  renderApprovals();
+}
+
+async function renderApprovals() {
+  // The approvals checker (/api/wallet/approvals): the wallet's
+  // token delegations, read-only. A delegate can move tokens
+  // without the owner's signature — the panel names each one and
+  // what it can reach. Revoking happens in the wallet; this app
+  // never transacts.
+  const box = $('approvals-panel');
+  if (!box || !address) return;
+  let r;
+  try { r = await api('/api/wallet/approvals'); }
+  catch (e) { box.innerHTML = `<p class="muted">Approvals read unavailable right now (${esc(e.message)}).</p>`; return; }
+  const rows = r.delegations || [];
+  box.innerHTML =
+    (rows.length
+      ? `<table><tr><th>Token account</th><th>Delegate</th><th>Can move</th><th>Exposure</th></tr>${rows.map((d) => `
+        <tr><td>${esc(String(d.mint).slice(0, 8))}… <span class="muted">${esc(d.program)}</span></td><td>${esc(String(d.delegate).slice(0, 8))}…</td><td>${d.delegatedAmountUi != null ? fmtAmt(d.delegatedAmountUi) : 'up to the balance'}</td><td>${d.exposure === 'full-balance' ? '<span class="flag">entire balance</span>' : 'partial'}</td></tr>`).join('')}</table>`
+      : `<p class="muted">No token delegations found across ${r.checkedAccounts} token account(s) — nobody can move your tokens without your signature.</p>`) +
+    `<p class="muted">${esc(r.note || '')} Read via ${esc(r.lane || '—')}.</p>`;
 }
 
 let marketQuery = '';
@@ -1114,7 +1135,7 @@ function privyAlert(e) {
 }
 $('privy-send').addEventListener('click', () => privySendCode().catch(privyAlert));
 $('privy-login').addEventListener('click', () => privyLogin().catch(privyAlert));
-$('logout-btn').addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); address = null; account = null; privySessionLive = false; renderAuth(); $('markets').textContent = 'Sign in to load the desk.'; $('wallet-panel').innerHTML = ''; $('standing').innerHTML = ''; $('grade-box').innerHTML = ''; $('closed-positions').innerHTML = ''; $('season-banner').classList.add('hidden'); backToMarkets(); });
+$('logout-btn').addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); address = null; account = null; privySessionLive = false; renderAuth(); $('markets').textContent = 'Sign in to load the desk.'; $('wallet-panel').innerHTML = ''; $('approvals-panel').innerHTML = ''; $('standing').innerHTML = ''; $('grade-box').innerHTML = ''; $('closed-positions').innerHTML = ''; $('season-banner').classList.add('hidden'); backToMarkets(); });
 $('tm-cancel').addEventListener('click', () => $('trade-modal').classList.add('hidden'));
 // Clicking the backdrop closes the ticket without buying (Eric,
 // 2026-12-15: "you should be able to click out of the buy box and
