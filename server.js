@@ -137,6 +137,7 @@ const { createRpcClient } = require('./lib/wallet/rpc');
 const { createChainReads } = require('./lib/wallet/chainreads');
 const { sizeForRisk, portfolioRisk } = require('./lib/sizing');
 const { summarizeTrades, formatTaxSummary } = require('./lib/taxsummary');
+const { createJournal } = require('./lib/journal');
 const { createAccessGate } = require('./lib/access');
 const { createWindowLimiter } = require('./lib/ratelimit');
 const { clientIpFor } = require('./lib/clientip');
@@ -298,6 +299,10 @@ function buildApp({
     fetchImpl: walletCfg.fetchImpl, now,
   });
   const chainReads = createChainReads({ rpc: rpcClient });
+  // The trade journal's review half (lib/journal.js): notes and
+  // post-close reviews over the account's own ledger. It never
+  // creates an account — the creation gate is untouched.
+  const journal = createJournal({ store, now });
   const mirror = createMirror({ wallet, now });
   // SolSniffer + Cielo (2026-12-17): env-gated lanes in the
   // Solana Tracker shape — built either way; unconfigured each
@@ -346,7 +351,7 @@ function buildApp({
   // tests build apps freely without arming timers.
   const backups = stateFile ? createBackupScheduler({ file: stateFile, now }) : null;
   const fearGreedLane = fearGreed || createFearGreed({ now });
-  return { proofs, providers, store, market, desk, internship, wallet, mirror, chainReads, solsniffer, cielo, binance, phoenix, newswire: wire, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
+  return { proofs, providers, store, market, desk, internship, wallet, mirror, chainReads, journal, solsniffer, cielo, binance, phoenix, newswire: wire, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
 }
 
 function readCookie(req, name) {
@@ -1029,6 +1034,20 @@ function createServer(app) {
           positionId: body.positionId, sellPct: body.sellPct,
         });
         return send(res, 200, { record });
+      }
+      if (p === '/api/journal' && req.method === 'GET') {
+        const address = gate(req, res); if (!address) return;
+        return send(res, 200, app.journal.read(address));
+      }
+      if (p === '/api/journal/note' && req.method === 'POST') {
+        const address = gate(req, res); if (!address) return;
+        const body = await readJson(req);
+        return send(res, 200, app.journal.setNote(address, body));
+      }
+      if (p === '/api/journal/review' && req.method === 'POST') {
+        const address = gate(req, res); if (!address) return;
+        const body = await readJson(req);
+        return send(res, 200, app.journal.setReview(address, body));
       }
       if (p === '/api/internship/notebook' && req.method === 'GET') {
         const address = gate(req, res); if (!address) return;

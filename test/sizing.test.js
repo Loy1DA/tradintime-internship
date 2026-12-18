@@ -67,11 +67,12 @@ async function run() {
     const out = portfolioRisk({
       equityUsd: 10000,
       positions: [
-        { id: 'p1', coinId: 'a', symbol: 'A', qty: 10, entryPrice: 100, currentPrice: 110, value: 1100, plan: { stopPct: 10 } },
+        { id: 'p1', coinId: 'a', symbol: 'A', qty: 10, entryPrice: 100, currentPrice: 110, value: 1100, plan: { stopPct: -0.1 } },
         { id: 'p2', coinId: 'b', symbol: 'B', qty: 5, entryPrice: 200, currentPrice: 190, value: 950, plan: null },
       ],
     });
     h.eq('a stopped position risks size × stop distance (the grade’s measure)', out.positions[0].riskUsd, 100);
+    h.eq('the stored negative stop fraction reads back as a positive %', out.positions[0].stopPct, 10);
     h.eq('an unstopped position risks its full value', out.positions[1].riskUsd, 950);
     h.eq('…and is flagged unstopped', out.positions[1].unstopped, true);
     h.eq('the book total adds both', out.totalRiskUsd, 1050);

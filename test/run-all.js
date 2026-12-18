@@ -37,6 +37,7 @@ const suites = [
   require('./sizing.test'),
   require('./taxsummary.test'),
   require('./approvals.test'),
+  require('./journal.test'),
 ];
 
 (async () => {

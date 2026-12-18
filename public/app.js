@@ -126,15 +126,55 @@ async function renderJournal() {
   if (!address) return;
   let trades;
   try { trades = (await api('/api/trades')).trades || []; } catch { return; }
+  let entries = [];
+  try { entries = (await api('/api/journal')).entries || []; } catch { /* the ledger renders without its annotations */ }
+  const byId = new Map(entries.map((e) => [e.tradeId, e]));
   const rows = [...trades].reverse();
-  $('journal').innerHTML = rows.length ? `<table><tr><th>When</th><th></th><th>Token</th><th>Size</th><th>Fill</th><th>P&amp;L</th><th>Reason</th><th>Placed by</th></tr>${rows.map((t) => `
+  $('journal').innerHTML = (rows.length ? `<table><tr><th>When</th><th></th><th>Token</th><th>Size</th><th>Fill</th><th>P&amp;L</th><th>Reason</th><th>Placed by</th><th>Journal</th></tr>${rows.map((t) => `
     <tr><td>${esc(new Date(t.ts).toLocaleString())}</td><td>${t.type === 'open' ? 'BUY' : 'SELL'}</td>
     <td>${esc(t.name || t.coinId)} (${esc(String(t.symbol || '').toUpperCase())})</td>
     <td>${fmtUsd(t.sizeUsd)}</td><td>${fmtUsd(t.price)}${t.slippagePct != null ? ` <span class="muted">(slip ${esc(String(t.slippagePct))}%)</span>` : ''}</td>
     <td>${t.type === 'close' ? `<span class="${(t.pnl || 0) >= 0 ? 'pos' : 'neg'}">${fmtUsd(t.pnl || 0)}</span>` : '<span class="muted">—</span>'}</td>
     <td>${t.reason ? esc(t.reason) : '<span class="muted">—</span>'}</td>
-    <td>${t.trigger ? esc(t.trigger) : '<span class="muted">you</span>'}</td></tr>`).join('')}</table>`
-    : '<p class="muted">No trades yet.</p>';
+    <td>${t.trigger ? esc(t.trigger) : '<span class="muted">you</span>'}</td>
+    <td><button type="button" data-jedit="${esc(t.id)}" data-jtype="${esc(t.type)}">${byId.has(t.id) ? 'Edit entry' : (t.type === 'close' ? 'Review' : 'Note')}</button></td></tr>`).join('')}</table>`
+    : '<p class="muted">No trades yet.</p>') +
+    `<div id="journal-editor"></div>` +
+    (entries.length ? `<h5>Your entries — read against the record</h5>` + entries.map((e) => `
+      <div class="jentry"><p><strong>${esc(e.symbol)}</strong> <span class="muted">${esc(new Date(e.ts).toLocaleString())} · ${e.type}</span></p>
+      ${e.note ? `<p>Note: ${esc(e.note)}</p>` : ''}
+      ${e.review ? `<p>Your review: ${e.review.followedPlan === true ? 'I followed the plan.' : e.review.followedPlan === false ? 'I did not follow the plan.' : 'No plan call made.'}${e.review.lesson ? ` Lesson: ${esc(e.review.lesson)}` : ''}</p>` : ''}
+      ${e.type === 'close' ? `<p class="muted">The record: plan ${e.frozenPlan ? `target ${e.frozenPlan.targetPct != null ? fmtPct(e.frozenPlan.targetPct * 100) : '—'}, stop ${e.frozenPlan.stopPct != null ? fmtPct(e.frozenPlan.stopPct * 100) : '—'}` : 'none stated'} · verdict: ${e.planVerdict ? esc(e.planVerdict) : '—'}${e.findings && e.findings.length ? ` · findings: ${e.findings.map((f) => esc(f.text)).join(' ')}` : ''}</p>` : ''}
+      </div>`).join('') : '');
+  for (const b of document.querySelectorAll('[data-jedit]')) {
+    b.addEventListener('click', () => openJournalEditor(b.dataset.jedit, b.dataset.jtype, byId.get(b.dataset.jedit)));
+  }
+}
+
+function openJournalEditor(tradeId, type, existing) {
+  const box = $('journal-editor');
+  if (!box) return;
+  const isClose = type === 'close';
+  box.innerHTML = `<div class="jedit">
+    <label>Note <textarea id="je-note" rows="2" maxlength="2000">${esc(existing && existing.note ? existing.note : '')}</textarea></label>
+    ${isClose ? `<label>Did you follow the plan?
+      <select id="je-followed"><option value="">— no call —</option><option value="yes">Yes, I followed it</option><option value="no">No, I didn't</option></select></label>
+    <label>Lesson <textarea id="je-lesson" rows="2" maxlength="2000">${esc(existing && existing.review && existing.review.lesson ? existing.review.lesson : '')}</textarea></label>` : ''}
+    <p><button type="button" id="je-save">Save entry</button> <span id="je-msg" class="muted"></span></p></div>`;
+  if (isClose && existing && existing.review) {
+    $('je-followed').value = existing.review.followedPlan === true ? 'yes' : existing.review.followedPlan === false ? 'no' : '';
+  }
+  $('je-save').addEventListener('click', async () => {
+    try {
+      await api('/api/journal/note', { method: 'POST', body: JSON.stringify({ tradeId, note: $('je-note').value }) });
+      if (isClose) {
+        const v = $('je-followed').value;
+        await api('/api/journal/review', { method: 'POST', body: JSON.stringify({ tradeId, followedPlan: v === 'yes' ? true : v === 'no' ? false : null, lesson: $('je-lesson').value }) });
+      }
+      $('je-msg').textContent = 'Saved.';
+      renderJournal();
+    } catch (e) { $('je-msg').textContent = e.message || 'Save failed.'; }
+  });
 }
 
 /** The Fear & Greed meter: the keyless index, labeled with its own classification. */
