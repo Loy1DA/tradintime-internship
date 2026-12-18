@@ -1,4 +1,13 @@
 'use strict';
+
+// The PWA shell (2026-12-18): register the service worker that
+// lets the store install to a home screen. The worker itself is
+// conservative by design (see public/sw.js): it never touches
+// /api/*, documents, scripts, or styles — only the plates and
+// the vendored library ride its cache.
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => { /* installability is a bonus, never a dependency */ });
+}
 /**
  * INtuRnShIP desk — browser side. Thin by design: every state that
  * matters (cash, positions, records, grades) lives on the server. This
