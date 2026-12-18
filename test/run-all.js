@@ -39,6 +39,7 @@ const suites = [
   require('./approvals.test'),
   require('./journal.test'),
   require('./screener.test'),
+  require('./portfolio.test'),
 ];
 
 (async () => {

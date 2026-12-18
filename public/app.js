@@ -460,7 +460,60 @@ async function renderWallet() {
       : '<p class="muted">No on-chain activity in the last 30 days.</p>') +
     ((w.degraded || []).length ? `<p class="muted">Unavailable this read: ${w.degraded.map(esc).join(', ')}.</p>` : '');
   renderApprovals();
+  renderPortfolio();
 }
+
+async function renderPortfolio() {
+  // The combined book (/api/wallet/portfolio): every proven
+  // wallet's overview under one set of totals, Mirror reads kept
+  // per wallet. A wallet whose read fails is named as failed,
+  // never silently dropped from the book.
+  const box = $('portfolio-panel');
+  if (!box || !address) return;
+  let r;
+  try { r = await api('/api/wallet/portfolio'); }
+  catch (e) { box.innerHTML = `<p class="muted">Portfolio read unavailable right now (${esc(e.message)}).</p>`; return; }
+  const c = r.combined || {};
+  const linked = (r.wallets || []).filter((w) => !w.primary);
+  box.innerHTML =
+    `<p>Across ${c.walletCount || 1} wallet(s): <strong>${c.sol != null ? fmtSol(c.sol) : '—'} SOL</strong>` +
+    (c.holdingsValueUsd != null ? ` · token holdings priced at <strong>${fmtUsd(c.holdingsValueUsd)}</strong>` : ' · some holdings unpriced — the combined value is not dressed up as a total') + `</p>` +
+    (linked.length ? `<table><tr><th>Linked wallet</th><th>SOL</th><th></th></tr>${linked.map((w) => `
+      <tr><td>${esc(w.address.slice(0, 4))}…${esc(w.address.slice(-4))}</td><td>${w.overview && w.overview.balance ? fmtSol(w.overview.balance.sol) : (w.error ? `<span class="muted">read failed: ${esc(w.error)}</span>` : '—')}</td><td><button type="button" data-unlink="${esc(w.address)}">Unlink</button></td></tr>`).join('')}</table>`
+      : '<p class="muted">No linked wallets yet — the book is your signed-in wallet alone.</p>') +
+    `<p class="muted">${esc(c.note || '')}</p>`;
+  for (const b of box.querySelectorAll('[data-unlink]')) {
+    b.addEventListener('click', async () => {
+      try { await api('/api/wallet/unlink', { method: 'POST', body: JSON.stringify({ linkAddress: b.dataset.unlink }) }); renderPortfolio(); }
+      catch (e) { box.innerHTML = `<p class="muted">Unlink failed (${esc(e.message)}).</p>`; }
+    });
+  }
+}
+
+const linkBtn = $('link-btn');
+if (linkBtn) linkBtn.addEventListener('click', async () => {
+  // Prove & link: the wallet to link signs the standard
+  // challenge with the wallet app (the user connects that wallet
+  // first); the server verifies and revokes the proof it mints —
+  // ownership at link time, no session, nothing moved.
+  const msg = $('link-msg');
+  const target = ($('link-address').value || '').trim();
+  if (!target) { msg.textContent = 'Paste the address of a wallet you own.'; return; }
+  if (!window.solana || typeof window.solana.signMessage !== 'function') {
+    msg.textContent = 'No wallet app found in this browser — connect the wallet you want to link, then try again.';
+    return;
+  }
+  try {
+    msg.textContent = 'Asking for a challenge…';
+    const ch = await api('/api/auth/challenge', { method: 'POST', body: JSON.stringify({ address: target }) });
+    const signed = await window.solana.signMessage(new TextEncoder().encode(ch.message), 'utf8');
+    const signature = b58encode(signed.signature);
+    await api('/api/wallet/link', { method: 'POST', body: JSON.stringify({ linkAddress: target, message: ch.message, signature }) });
+    msg.textContent = 'Linked.';
+    $('link-address').value = '';
+    renderPortfolio();
+  } catch (e) { msg.textContent = e.message || 'Link failed.'; }
+});
 
 async function renderApprovals() {
   // The approvals checker (/api/wallet/approvals): the wallet's

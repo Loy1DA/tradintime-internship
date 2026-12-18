@@ -135,6 +135,7 @@ const { createSeasonGate, PRESEASON_CREATION_MESSAGE, resolveCycleDays, CYCLE_DA
 const { createMirror } = require('./lib/wallet/mirror');
 const { createRpcClient } = require('./lib/wallet/rpc');
 const { createChainReads } = require('./lib/wallet/chainreads');
+const { createPortfolio } = require('./lib/wallet/portfolio');
 const { sizeForRisk, portfolioRisk } = require('./lib/sizing');
 const { summarizeTrades, formatTaxSummary } = require('./lib/taxsummary');
 const { createJournal } = require('./lib/journal');
@@ -305,6 +306,10 @@ function buildApp({
   // creates an account — the creation gate is untouched.
   const journal = createJournal({ store, now });
   const mirror = createMirror({ wallet, now });
+  // The multi-wallet portfolio (lib/wallet/portfolio.js): linked
+  // wallets are proven through the same challenge flow, read as
+  // one book beside the primary. Never creates an account.
+  const portfolio = createPortfolio({ store, wallet, mirror, proofs, now });
   // SolSniffer + Cielo (2026-12-17): env-gated lanes in the
   // Solana Tracker shape — built either way; unconfigured each
   // answers null, is never called, and the panel simply has no
@@ -352,7 +357,7 @@ function buildApp({
   // tests build apps freely without arming timers.
   const backups = stateFile ? createBackupScheduler({ file: stateFile, now }) : null;
   const fearGreedLane = fearGreed || createFearGreed({ now });
-  return { proofs, providers, store, market, desk, internship, wallet, mirror, chainReads, journal, solsniffer, cielo, binance, phoenix, newswire: wire, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
+  return { proofs, providers, store, market, desk, internship, wallet, mirror, chainReads, journal, portfolio, solsniffer, cielo, binance, phoenix, newswire: wire, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
 }
 
 function readCookie(req, name) {
@@ -906,6 +911,29 @@ function createServer(app) {
         // and the answer teaches what to revoke in the wallet app.
         const address = gate(req, res); if (!address) return;
         return send(res, 200, await app.chainReads.delegations(address));
+      }
+      if (p === '/api/wallet/portfolio' && req.method === 'GET') {
+        // The combined book: the proven wallet plus every wallet
+        // linked to its account, each with its own overview and
+        // Mirror read. A read — pre-season it serves the primary
+        // alone, links being an account feature.
+        const address = gate(req, res); if (!address) return;
+        return send(res, 200, await app.portfolio.read(address));
+      }
+      if (p === '/api/wallet/link' && req.method === 'POST') {
+        // Linking is ownership-proven: the wallet to link signs
+        // the standard challenge (fetched from /api/auth/challenge
+        // for ITS address); the proof minted by the verify is
+        // revoked inside the link — it opens no session.
+        if (!authRateOk(req, res)) return;
+        const address = gate(req, res); if (!address) return;
+        const body = await readJson(req);
+        return send(res, 200, app.portfolio.link(address, body));
+      }
+      if (p === '/api/wallet/unlink' && req.method === 'POST') {
+        const address = gate(req, res); if (!address) return;
+        const body = await readJson(req);
+        return send(res, 200, app.portfolio.unlink(address, body));
       }
       if (p === '/api/wallet/mirror' && req.method === 'GET') {
         // The Wallet Mirror — the placement read (RemBo's engine,
