@@ -134,6 +134,7 @@ const { createNewsWire } = require('./lib/newswire');
 const { createSeasonGate, PRESEASON_CREATION_MESSAGE, resolveCycleDays, CYCLE_DAYS } = require('./lib/season');
 const { createMirror } = require('./lib/wallet/mirror');
 const { sizeForRisk, portfolioRisk } = require('./lib/sizing');
+const { summarizeTrades, formatTaxSummary } = require('./lib/taxsummary');
 const { createAccessGate } = require('./lib/access');
 const { createWindowLimiter } = require('./lib/ratelimit');
 const { clientIpFor } = require('./lib/clientip');
@@ -807,6 +808,18 @@ function createServer(app) {
         const address = gate(req, res); if (!address) return;
         const account = app.store.getAccount(address) || { address, trades: [] };
         const format = String(url.searchParams.get('format') || 'json').toLowerCase();
+        if (format === 'summary' || format === 'txt') {
+          // The formatted tax summary (lib/taxsummary.js): the
+          // same ledger, read as years — proceeds, cost basis,
+          // realized gains and losses counted separately.
+          const summary = summarizeTrades(account.trades);
+          if (format === 'summary') return send(res, 200, { address, ...summary });
+          res.writeHead(200, {
+            'content-type': 'text/plain; charset=utf-8',
+            'content-disposition': 'attachment; filename="tradintime-tax-summary.txt"',
+          });
+          return res.end(formatTaxSummary(summary, address));
+        }
         if (format === 'csv') {
           const cell = (v) => (v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
           const head = ['ts', 'iso', 'type', 'coinId', 'symbol', 'sizeUsd', 'price', 'qty', 'sellPct', 'pnl', 'slippagePct', 'reason', 'trigger'];

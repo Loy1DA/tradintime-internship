@@ -35,6 +35,7 @@ const suites = [
   require('./preseason-creation.test'),
   require('./newswire.test'),
   require('./sizing.test'),
+  require('./taxsummary.test'),
 ];
 
 (async () => {
