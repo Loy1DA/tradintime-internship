@@ -133,6 +133,7 @@ const { createPhoenixLane } = require('./lib/market/phoenix');
 const { createNewsWire } = require('./lib/newswire');
 const { createSeasonGate, PRESEASON_CREATION_MESSAGE, resolveCycleDays, CYCLE_DAYS } = require('./lib/season');
 const { createMirror } = require('./lib/wallet/mirror');
+const { sizeForRisk, portfolioRisk } = require('./lib/sizing');
 const { createAccessGate } = require('./lib/access');
 const { createWindowLimiter } = require('./lib/ratelimit');
 const { clientIpFor } = require('./lib/clientip');
@@ -758,6 +759,44 @@ function createServer(app) {
         // positions are never written by a read.
         try { st.positions = await app.desk.markPositions(address); } catch { /* plain positions ride instead */ }
         return send(res, 200, st);
+      }
+      if (p === '/api/desk/sizing' && req.method === 'POST') {
+        // The sizing calculator (lib/sizing.js): pure arithmetic,
+        // no state read or written — a proven session is the only
+        // requirement, and it runs pre-season like every read.
+        // Equity defaults to the caller's own marked equity when
+        // they have an account; a caller may also size against a
+        // hypothetical equity they name.
+        const address = gate(req, res); if (!address) return;
+        const body = await readJson(req);
+        let { equityUsd, entryPrice } = body;
+        const account = app.store.getAccount(address);
+        if (!(equityUsd > 0) && account) {
+          const marked = await app.desk.markPositions(address);
+          const byCoin = new Map(marked.map((m) => [m.coinId, m.currentPrice]));
+          equityUsd = app.desk.equityOf(account, byCoin);
+        }
+        if (!(entryPrice > 0) && body.coinId) {
+          const coin = await app.market.getCoin(String(body.coinId));
+          if (coin && coin.current_price > 0) entryPrice = coin.current_price;
+        }
+        return send(res, 200, sizeForRisk({
+          equityUsd, riskPct: body.riskPct, entryPrice,
+          stopPrice: body.stopPrice != null ? body.stopPrice : null,
+          stopPct: body.stopPct != null ? body.stopPct : null,
+        }));
+      }
+      if (p === '/api/desk/risk' && req.method === 'GET') {
+        // Open-book risk at the desk's own marks (lib/sizing.js).
+        // A read: positions are display copies, nothing is written.
+        const address = gate(req, res); if (!address) return;
+        const account = app.store.getAccount(address);
+        if (!account) return send(res, 200, { positions: [], totalRiskUsd: 0, totalRiskPctOfEquity: null, unstoppedValue: 0, equityUsd: 0, band: null, note: 'No account yet — no open book to measure.' });
+        const marked = await app.desk.markPositions(address);
+        const byCoin = new Map(marked.map((m) => [m.coinId, m.currentPrice]));
+        const equityUsd = app.desk.equityOf(account, byCoin);
+        const withValue = marked.map((m) => ({ ...m, value: m.currentPrice != null ? m.currentPrice * m.qty : m.qty * m.entryPrice }));
+        return send(res, 200, portfolioRisk({ positions: withValue, equityUsd }));
       }
       if (p === '/api/trades/export' && req.method === 'GET') {
         // The player's own ledger, downloadable (baseline block

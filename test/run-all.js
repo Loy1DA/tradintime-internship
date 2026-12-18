@@ -34,6 +34,7 @@ const suites = [
   require('./price-index.test'),
   require('./preseason-creation.test'),
   require('./newswire.test'),
+  require('./sizing.test'),
 ];
 
 (async () => {

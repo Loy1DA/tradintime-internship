@@ -1745,6 +1745,7 @@
               <div id="account-summary"></div>
               <h4>Open positions</h4>
               <div id="positions"></div>
+              <div id="book-risk"></div>
               <h4>Closed positions <span class="muted">(this attempt)</span></h4>
               <div id="closed-positions"><p class="muted">Nothing closed yet.</p></div>
               <h4>Journal <span class="muted">(every trade — its reason, and what placed it)</span></h4>
@@ -2454,6 +2455,12 @@
       <button type="button" data-size-pct="50">50%</button>
       <button type="button" data-size-pct="75">75%</button>
       <button type="button" data-size-pct="100">Max</button>
+    </div>
+    <div class="row">
+      <span class="muted">Size by risk:</span>
+      <input id="tm-riskpct" type="number" min="0" step="any" placeholder="risk %" style="width:5.5em">
+      <button type="button" id="tm-sizebyrisk">Size it</button>
+      <span id="tm-sizing" class="muted"></span>
     </div>
     <label>Target % (gain) <input id="tm-target" type="number" min="0" step="any" placeholder="e.g. 20"></label>
     <label>Stop % (loss) <input id="tm-stop" type="number" min="0" step="any" placeholder="e.g. 10"></label>

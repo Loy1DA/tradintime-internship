@@ -361,6 +361,7 @@ function renderAccount() {
     <input class="sell-custom" id="sell-custom-${p.id}" type="number" min="1" max="100" step="1" placeholder="%">
     <button data-close-custom="${p.id}">Sell %</button></span></td></tr>`).join('')}</table>`
     : '<p class="muted">No open positions.</p>';
+  renderBookRisk();
   const wireClose = (btn, pctOf) => {
     btn.addEventListener('click', async () => {
       const positionId = btn.dataset.close || btn.dataset.closeCustom;
@@ -1020,6 +1021,23 @@ function showFindings(findings, title) {
     : '<p class="muted">No flags on this trade.</p>');
 }
 
+async function renderBookRisk() {
+  // Open-book risk (lib/sizing.js, /api/desk/risk): the desk's own
+  // marks, the grade's own bands — what the book loses if every
+  // stop is hit, and which positions carry no stop at all.
+  const box = $('book-risk');
+  if (!box || !address) return;
+  try {
+    const r = await api('/api/desk/risk');
+    if (!r.positions || !r.positions.length) { box.innerHTML = ''; return; }
+    const unstopped = r.positions.filter((p) => p.unstopped);
+    box.innerHTML = `<p class="muted">Book risk at stop: <strong>${fmtUsd(r.totalRiskUsd)}</strong>` +
+      (r.totalRiskPctOfEquity != null ? ` (${r.totalRiskPctOfEquity}% of equity)` : '') +
+      (unstopped.length ? ` · <span class="flag">${unstopped.length} position(s) with no stop — ${fmtUsd(r.unstoppedValue)} rides unprotected.</span>` : '') +
+      `</p>`;
+  } catch { box.innerHTML = ''; }
+}
+
 async function renderNotebook() {
   if (!address) return;
   const nb = await api('/api/internship/notebook');
@@ -1114,6 +1132,23 @@ for (const b of document.querySelectorAll('[data-size-pct]')) {
     schedulePreview();
   });
 }
+$('tm-sizebyrisk').addEventListener('click', async () => {
+  // The sizing calculator (lib/sizing.js, /api/desk/sizing): the
+  // trader names the risk, the desk does the arithmetic against
+  // the canon bands — the size that risks exactly that much
+  // between this price and the stop on the ticket.
+  const out = $('tm-sizing');
+  const riskPct = Number($('tm-riskpct').value);
+  const stopPct = $('tm-stop').value === '' ? null : Number($('tm-stop').value);
+  if (!tradeCoin || !(riskPct > 0)) { out.textContent = 'Name a risk % first (the rule: ≤1% disciplined, 1–2% stretched, over 2% reckless).'; return; }
+  if (!(stopPct > 0)) { out.textContent = 'Set a stop % on the ticket first — sizing needs the distance you are risking across.'; return; }
+  try {
+    const r = await api('/api/desk/sizing', { method: 'POST', body: JSON.stringify({ coinId: tradeCoin.id, riskPct, stopPct }) });
+    $('tm-size').value = Math.floor(r.sizeUsd * 100) / 100;
+    out.textContent = `${fmtUsd(r.riskUsd)} at risk (${r.riskPct}% of ${fmtUsd(r.equityUsd)} equity) → size ${fmtUsd(r.sizeUsd)}. ${r.label}${r.exceedsEquity ? ' Note: that size is larger than your whole equity — the desk will refuse it; the arithmetic is the lesson.' : ''}`;
+    schedulePreview();
+  } catch (e) { out.textContent = e.message || 'Sizing failed.'; }
+});
 for (const b of document.querySelectorAll('[data-reason-chip]')) {
   b.addEventListener('click', () => { $('tm-reason').value = b.dataset.reasonChip; });
 }
