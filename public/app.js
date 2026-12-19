@@ -115,7 +115,7 @@ async function refresh() {
   account = await api('/api/account');
   const payload = await api('/api/markets');
   markets = payload.markets || [];
-  renderAccount(); renderMarkets(); renderNotebook(); renderWallet(); renderClosed();
+  renderAccount(); renderMarkets(); renderNotebook(); renderWallet(); renderClosed(); renderAcademy();
   renderSeasonBanner();
   renderOrders();
   renderAlerts();
@@ -1172,6 +1172,41 @@ async function renderBookRisk() {
   } catch { box.innerHTML = ''; }
 }
 
+// ---------- The Academy (TA, MoMs BaCemINt) ----------
+// RemBo diagnoses, UnCoL StIM teaches, the re-sit proves it.
+// The plan is personal: assigned walkthroughs come from the
+// player's own failed inputs. The practice read is a
+// rehearsal — the server says, and we repeat, that it counts
+// for nothing and changes nothing.
+async function renderAcademy() {
+  const box = $('academy-panel');
+  if (!box || !address) return;
+  try {
+    const plan = await api('/api/academy');
+    if (!plan || plan.enrolled === undefined) return;
+    const d = plan.diagnosis;
+    let html = '<h3>The Academy — your diagnosis and your lessons</h3>';
+    html += `<p class="muted">${esc(d.note)}</p>`;
+    if (d.graded) {
+      html += '<p>' + d.inputs.map((i) => `<strong>${esc(i.name)}</strong>: ${i.score}/20${i.assigned ? ` — ${i.lost} lost` : ''}`).join(' · ') + '</p>';
+      const findings = d.inputs.flatMap((i) => i.findings.map((f) => ({ input: i.name, ...f })));
+      if (findings.length) html += findings.map((f) => `<p class="flag">${esc(f.input)} — ${esc(f.text)}</p>`).join('');
+    }
+    if (plan.barsNote) html += `<p class="note">${esc(plan.barsNote)}</p>`;
+    for (const w of plan.walkthroughs) {
+      html += `<h4>${esc(w.title)} — ${esc(w.name)}${w.assigned ? ' · <span class="flag">assigned to you</span>' : ''}</h4>` +
+        w.lesson.map((p) => `<p>${esc(p)}</p>`).join('') +
+        '<ol>' + w.steps.map((s) => `<li>${esc(s)}</li>`).join('') + '</ol>' +
+        `<p class="muted">The drill: ${esc(w.drill)}</p>`;
+    }
+    if (plan.practice) {
+      html += `<p class="note"><strong>Practice read:</strong> ${esc(plan.practice.note)} Current rehearsal total: <strong>${plan.practice.total == null ? 'does not count yet' : plan.practice.total + ' / 100'}</strong>.</p>`;
+    }
+    html += `<p class="muted">${esc(plan.resit)}</p>`;
+    box.innerHTML = html;
+  } catch { /* the static circle copy stands */ }
+}
+
 async function renderNotebook() {
   if (!address) return;
   const nb = await api('/api/internship/notebook');
@@ -1515,7 +1550,7 @@ $('finalize-btn').addEventListener('click', async () => {
   try {
     const r = await api('/api/internship/finalize', { method: 'POST' });
     account = await api('/api/account');
-    renderAccount(); renderGrade(r.grade); renderNotebook();
+    renderAccount(); renderGrade(r.grade); renderNotebook(); renderAcademy();
   } catch (e) { alert(e.message); }
 });
 $('reenroll-btn').addEventListener('click', async () => {

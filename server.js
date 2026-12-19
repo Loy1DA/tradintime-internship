@@ -124,6 +124,7 @@ const { createInternship } = require('./lib/internship');
 const { createCycleSystem } = require('./lib/cycles');
 const { createDivisions } = require('./lib/divisions');
 const { createLeaderboard } = require('./lib/leaderboard');
+const { createAcademy } = require('./lib/academy');
 const { createPlanEngine } = require('./lib/orders');
 const { createAlertEngine } = require('./lib/alerts');
 const { createDiligence } = require('./lib/diligence');
@@ -307,6 +308,11 @@ function buildApp({
   // one board — the season standings with the division leaders
   // under it — computed from the ledger, never a second surface.
   const leaderboard = createLeaderboard({ store, season: seasonGate, cycles, divisions });
+  // The Academy module (P0-3 stage 4, lib/academy.js): RemBo
+  // diagnoses, UnCoL StIM teaches, the re-sit proves it. A
+  // pure read over the store — its practice re-grade can
+  // never alter a real grade.
+  const academy = createAcademy({ store, now });
   const walletCfg = resolveWalletDataConfig(walletData);
   const wallet = createWalletData({ ...walletCfg, now });
   // Raw chain reads (lib/wallet/chainreads.js) for the safety
@@ -376,7 +382,7 @@ function buildApp({
   // tests build apps freely without arming timers.
   const backups = stateFile ? createBackupScheduler({ file: stateFile, now }) : null;
   const fearGreedLane = fearGreed || createFearGreed({ now });
-  return { proofs, providers, store, market, desk, internship, cycles, divisions, leaderboard, wallet, mirror, chainReads, journal, portfolio, solsniffer, cielo, binance, phoenix, newswire: wire, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
+  return { proofs, providers, store, market, desk, internship, cycles, divisions, leaderboard, academy, wallet, mirror, chainReads, journal, portfolio, solsniffer, cielo, binance, phoenix, newswire: wire, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
 }
 
 function readCookie(req, name) {
@@ -1151,6 +1157,10 @@ function createServer(app) {
         // it covers a trade (operators exempt, as everywhere).
         app.season.assertCanTrade(address);
         return send(res, 200, { seat: app.cycles.claimSeat(address) });
+      }
+      if (p === '/api/academy' && req.method === 'GET') {
+        const address = gate(req, res); if (!address) return;
+        return send(res, 200, app.academy.plan(address));
       }
       if (p === '/api/internship/notebook' && req.method === 'GET') {
         const address = gate(req, res); if (!address) return;

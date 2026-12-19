@@ -46,6 +46,7 @@ const suites = [
   require('./cycles.test'),
   require('./divisions.test'),
   require('./leaderboard.test'),
+  require('./academy.test'),
 ];
 
 (async () => {
