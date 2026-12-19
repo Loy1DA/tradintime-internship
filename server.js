@@ -122,6 +122,7 @@ const { createMarketData } = require('./lib/marketdata');
 const { createDesk } = require('./lib/desk');
 const { createInternship } = require('./lib/internship');
 const { createCycleSystem } = require('./lib/cycles');
+const { createDivisions } = require('./lib/divisions');
 const { createPlanEngine } = require('./lib/orders');
 const { createAlertEngine } = require('./lib/alerts');
 const { createDiligence } = require('./lib/diligence');
@@ -297,6 +298,10 @@ function buildApp({
   // read is the internship's own, so the run-key rule lives
   // in exactly one place (Audit54).
   const cycles = createCycleSystem({ season: seasonGate, store, now, attemptsInCycle: (a, n) => internship.attemptsInCycle(a, n) });
+  // Divisions (P0-3 stage 2, lib/divisions.js): the grade
+  // sorts, nobody is excluded — assignment is written at
+  // cycle entry from the attempts ledger, under this clock.
+  const divisions = createDivisions({ store, season: seasonGate, cycles, now });
   const walletCfg = resolveWalletDataConfig(walletData);
   const wallet = createWalletData({ ...walletCfg, now });
   // Raw chain reads (lib/wallet/chainreads.js) for the safety
@@ -366,7 +371,7 @@ function buildApp({
   // tests build apps freely without arming timers.
   const backups = stateFile ? createBackupScheduler({ file: stateFile, now }) : null;
   const fearGreedLane = fearGreed || createFearGreed({ now });
-  return { proofs, providers, store, market, desk, internship, cycles, wallet, mirror, chainReads, journal, portfolio, solsniffer, cielo, binance, phoenix, newswire: wire, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
+  return { proofs, providers, store, market, desk, internship, cycles, divisions, wallet, mirror, chainReads, journal, portfolio, solsniffer, cielo, binance, phoenix, newswire: wire, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
 }
 
 function readCookie(req, name) {
@@ -1117,7 +1122,15 @@ function createServer(app) {
         const address = gate(req, res); if (!address) return;
         const acct = app.store.getAccount(address);
         if (!acct) return send(res, 200, { standing: null, note: 'No account yet — standings begin with the season.' });
-        return send(res, 200, { standing: app.cycles.standingFor(acct) });
+        return send(res, 200, { standing: app.cycles.standingFor(acct), division: acct.division, divisionEarned: app.divisions.divisionFor(acct) });
+      }
+      if (p === '/api/cycles/enter' && req.method === 'POST') {
+        const address = gate(req, res); if (!address) return;
+        // Cycle entry — seat claim + division assignment — is
+        // starting something: the season gate covers it like
+        // a trade start (operators exempt, as everywhere).
+        app.season.assertCanTrade(address);
+        return send(res, 200, app.divisions.enterCycle(address));
       }
       if (p === '/api/cycles/seat' && req.method === 'POST') {
         const address = gate(req, res); if (!address) return;
