@@ -1633,7 +1633,13 @@
           <div class="season-pane" data-season-pane="current" data-season-group="rankings">
             <div class="season-bar"><span class="season-chip current"><span class="dot"></span><span data-season-label>Season 1</span> · <span data-season-status>Pre-season</span></span></div>
             <h3>The leaderboard</h3>
-            <p>Standings for <span data-season-label>Season 1</span> will live here once the season opens. Every season after it gets its own board in exactly the same place.</p>
+            <p data-render="leaderboard-note">Standings for <span data-season-label>Season 1</span> will live here once the season opens. Every season after it gets its own board in exactly the same place.</p>
+            <table class="ledger">
+              <thead>
+                <tr><th scope="col">#</th><th scope="col">Player</th><th scope="col">Division</th><th scope="col">Best grade</th><th scope="col">Realized</th></tr>
+              </thead>
+              <tbody data-render="leaderboard"></tbody>
+            </table>
             <h3>Division leaders — live rankings</h3>
             <table class="ledger">
               <thead>
@@ -3135,6 +3141,39 @@
         tr.appendChild(mkEl('td', null, row.leader));
         tbody.appendChild(tr);
       }
+      // The live board (P0-3): the combined standings computed
+      // from the league's own ledger at /api/leaderboard. When
+      // it answers, it replaces the honest pre-season rows
+      // above; when it cannot be reached, those rows stand.
+      var boardBody = document.querySelector('[data-render="leaderboard"]');
+      var note = document.querySelector('[data-render="leaderboard-note"]');
+      fetch('/api/leaderboard').then(function(r){ return r.ok ? r.json() : null; }).then(function(board){
+        if (!board) { return; }
+        if (boardBody) {
+          boardBody.innerHTML = '';
+          board.standings.forEach(function(row){
+            var tr2 = mkEl('tr');
+            tr2.appendChild(mkEl('td', null, String(row.rank)));
+            tr2.appendChild(mkEl('td', null, row.player));
+            tr2.appendChild(mkEl('td', null, row.division));
+            tr2.appendChild(mkEl('td', null, row.bestTotal == null ? '—' : (row.bestTotal + (row.passed ? ' · PASS' : ''))));
+            tr2.appendChild(mkEl('td', null, (row.realized < 0 ? '−$' : '$') + Math.abs(row.realized).toFixed(2)));
+            boardBody.appendChild(tr2);
+          });
+        }
+        if (note) {
+          note.textContent = board.note || ('Cycle ' + board.cycle.number + ' of Season ' + board.cycle.season + ' — ' + board.players + (board.players === 1 ? ' player' : ' players') + ' on the board. Ranked by best end grade this cycle; realized P&L breaks ties and never scores.');
+        }
+        tbody.innerHTML = '';
+        board.divisionLeaders.forEach(function(d){
+          var tr3 = mkEl('tr');
+          var td3 = mkEl('td');
+          td3.appendChild(mkEl('strong', null, d.division));
+          tr3.appendChild(td3);
+          tr3.appendChild(mkEl('td', null, d.leader ? (d.leader.player + (d.leader.bestTotal == null ? '' : ' · ' + d.leader.bestTotal)) : 'No leader yet'));
+          tbody.appendChild(tr3);
+        });
+      }).catch(function(){ /* the static rows stand */ });
     })();
     function renderArchive(host, seasons, emptyHTML, line){
       if (!host) { return; }

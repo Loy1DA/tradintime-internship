@@ -45,6 +45,7 @@ const suites = [
   require('./pwa.test'),
   require('./cycles.test'),
   require('./divisions.test'),
+  require('./leaderboard.test'),
 ];
 
 (async () => {

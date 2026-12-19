@@ -123,6 +123,7 @@ const { createDesk } = require('./lib/desk');
 const { createInternship } = require('./lib/internship');
 const { createCycleSystem } = require('./lib/cycles');
 const { createDivisions } = require('./lib/divisions');
+const { createLeaderboard } = require('./lib/leaderboard');
 const { createPlanEngine } = require('./lib/orders');
 const { createAlertEngine } = require('./lib/alerts');
 const { createDiligence } = require('./lib/diligence');
@@ -302,6 +303,10 @@ function buildApp({
   // sorts, nobody is excluded — assignment is written at
   // cycle entry from the attempts ledger, under this clock.
   const divisions = createDivisions({ store, season: seasonGate, cycles, now });
+  // The combined player board (P0-3 stage 3, lib/leaderboard.js):
+  // one board — the season standings with the division leaders
+  // under it — computed from the ledger, never a second surface.
+  const leaderboard = createLeaderboard({ store, season: seasonGate, cycles, divisions });
   const walletCfg = resolveWalletDataConfig(walletData);
   const wallet = createWalletData({ ...walletCfg, now });
   // Raw chain reads (lib/wallet/chainreads.js) for the safety
@@ -371,7 +376,7 @@ function buildApp({
   // tests build apps freely without arming timers.
   const backups = stateFile ? createBackupScheduler({ file: stateFile, now }) : null;
   const fearGreedLane = fearGreed || createFearGreed({ now });
-  return { proofs, providers, store, market, desk, internship, cycles, divisions, wallet, mirror, chainReads, journal, portfolio, solsniffer, cielo, binance, phoenix, newswire: wire, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
+  return { proofs, providers, store, market, desk, internship, cycles, divisions, leaderboard, wallet, mirror, chainReads, journal, portfolio, solsniffer, cielo, binance, phoenix, newswire: wire, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
 }
 
 function readCookie(req, name) {
@@ -1112,6 +1117,13 @@ function createServer(app) {
         const address = gate(req, res); if (!address) return;
         const body = await readJson(req);
         return send(res, 200, app.journal.setReview(address, body));
+      }
+      if (p === '/api/leaderboard' && req.method === 'GET') {
+        // The combined player board — a public read, like the
+        // markets (addresses ride masked; see lib/leaderboard.js).
+        const q = Number(new URL(req.url, 'http://x').searchParams.get('cycle'));
+        const b = Number.isInteger(q) && q >= 0 ? app.leaderboard.board(q) : app.leaderboard.board();
+        return send(res, 200, b);
       }
       if (p === '/api/cycles' && req.method === 'GET') {
         // The cycle calendar — a public read, like the markets:
