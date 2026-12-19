@@ -121,6 +121,7 @@ const { createBackupScheduler, snapshotBeforeMigration } = require('./lib/backup
 const { createMarketData } = require('./lib/marketdata');
 const { createDesk } = require('./lib/desk');
 const { createInternship } = require('./lib/internship');
+const { createCycleSystem } = require('./lib/cycles');
 const { createPlanEngine } = require('./lib/orders');
 const { createAlertEngine } = require('./lib/alerts');
 const { createDiligence } = require('./lib/diligence');
@@ -289,6 +290,13 @@ function buildApp({
   // no timers, so tests drive tick() by hand.
   const orders = createPlanEngine({ store, desk, market, now, season: seasonGate });
   const internship = createInternship({ store, desk, now, season: seasonGate });
+  // Cycles as a system (P0-3 stage 1, lib/cycles.js): the
+  // calendar and standings built on the season clock — the
+  // same system on the production ET clock and the dry run's
+  // compressed one, each on its own state file. The ledger
+  // read is the internship's own, so the run-key rule lives
+  // in exactly one place (Audit54).
+  const cycles = createCycleSystem({ season: seasonGate, store, now, attemptsInCycle: (a, n) => internship.attemptsInCycle(a, n) });
   const walletCfg = resolveWalletDataConfig(walletData);
   const wallet = createWalletData({ ...walletCfg, now });
   // Raw chain reads (lib/wallet/chainreads.js) for the safety
@@ -358,7 +366,7 @@ function buildApp({
   // tests build apps freely without arming timers.
   const backups = stateFile ? createBackupScheduler({ file: stateFile, now }) : null;
   const fearGreedLane = fearGreed || createFearGreed({ now });
-  return { proofs, providers, store, market, desk, internship, wallet, mirror, chainReads, journal, portfolio, solsniffer, cielo, binance, phoenix, newswire: wire, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
+  return { proofs, providers, store, market, desk, internship, cycles, wallet, mirror, chainReads, journal, portfolio, solsniffer, cielo, binance, phoenix, newswire: wire, season: seasonGate, safety: safetyLane, orders, alerts, diligence, fearGreed: fearGreedLane, dataFile: stateFile, backups };
 }
 
 function readCookie(req, name) {
@@ -1099,6 +1107,25 @@ function createServer(app) {
         const address = gate(req, res); if (!address) return;
         const body = await readJson(req);
         return send(res, 200, app.journal.setReview(address, body));
+      }
+      if (p === '/api/cycles' && req.method === 'GET') {
+        // The cycle calendar — a public read, like the markets:
+        // which cycle the league is in and the windows ahead.
+        return send(res, 200, { current: app.cycles.current(), calendar: app.cycles.calendar(3) });
+      }
+      if (p === '/api/cycles/standing' && req.method === 'GET') {
+        const address = gate(req, res); if (!address) return;
+        const acct = app.store.getAccount(address);
+        if (!acct) return send(res, 200, { standing: null, note: 'No account yet — standings begin with the season.' });
+        return send(res, 200, { standing: app.cycles.standingFor(acct) });
+      }
+      if (p === '/api/cycles/seat' && req.method === 'POST') {
+        const address = gate(req, res); if (!address) return;
+        // Claiming a seat is entering the cycle — starting
+        // something, so the season gate covers it exactly as
+        // it covers a trade (operators exempt, as everywhere).
+        app.season.assertCanTrade(address);
+        return send(res, 200, { seat: app.cycles.claimSeat(address) });
       }
       if (p === '/api/internship/notebook' && req.method === 'GET') {
         const address = gate(req, res); if (!address) return;
