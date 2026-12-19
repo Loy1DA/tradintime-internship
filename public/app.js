@@ -1212,7 +1212,8 @@ async function renderNotebook() {
   const nb = await api('/api/internship/notebook');
   const lean = [1, 2, 3, 4, 5].map((i) => `${esc(nb.lean[i].name)}: ${nb.lean[i].findings} finding(s), ${nb.lean[i].pointsAtRisk} pts at risk`).join(' · ');
   $('notebook').innerHTML = `<p class="muted">Attempt ${nb.attempt} · ${nb.opens} opens · ${nb.closes} closes<br>${lean}</p>` +
-    (nb.findings.length ? nb.findings.map((f) => `<p class="${f.points > 0 ? 'flag' : 'note'}">${esc(f.text)}</p>`).join('') : '<p class="muted">No findings yet — trade, and RemBo writes.</p>');
+    (nb.findings.length ? nb.findings.map((f) => `<p class="${f.points > 0 ? 'flag' : 'note'}">${esc(f.text)}</p>`).join('') : '<p class="muted">No findings yet — trade, and RemBo writes.</p>') +
+    (nb.shadow ? `<p class="note"><strong>The other you:</strong> ${esc(nb.shadow.line)}${nb.shadow.worstMoment ? ` Costliest moment: ${esc(nb.shadow.worstMoment.text)}` : ''}</p>` : '');
   renderStanding(nb);
 }
 
